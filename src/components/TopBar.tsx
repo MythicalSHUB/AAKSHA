@@ -1,17 +1,20 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import type { AppScreen } from '../types';
+import { GooeyNav } from './reactbits/GooeyNav';
 
 interface TopBarProps {
   currentScreen: AppScreen;
   onNavigate: (screen: AppScreen) => void;
   onOpenPrivacy: () => void;
   darkSurface?: boolean;
+  isLanding?: boolean;
   hasAnalysis: boolean;
   canCompare: boolean;
 }
 
 const NAV_ITEMS: { id: AppScreen; label: string }[] = [
+  { id: 'landing', label: 'Home' },
   { id: 'studio', label: 'Studio' },
   { id: 'analysis', label: 'Analysis' },
   { id: 'compare', label: 'Compare' },
@@ -24,73 +27,87 @@ export const TopBar: React.FC<TopBarProps> = ({
   onNavigate,
   onOpenPrivacy,
   darkSurface = false,
+  isLanding = false,
 }) => {
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    if (!isLanding) {
+      setScrolled(false);
+      return;
+    }
+    const onScroll = () => {
+      setScrolled(window.scrollY > 24);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [isLanding]);
+
+  const useDarkTextScheme = darkSurface || isLanding;
+  const activeNavIndex = Math.max(
+    0,
+    NAV_ITEMS.findIndex((item) => item.id === currentScreen)
+  );
+
+  const headerClass = isLanding
+    ? scrolled
+      ? 'fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-[#0E1114]/82 text-[#EEF1F4] backdrop-blur-md transition-all duration-300'
+      : 'fixed inset-x-0 top-0 z-40 border-b border-transparent bg-transparent text-[#EEF1F4] transition-all duration-300'
+    : darkSurface
+      ? 'sticky top-0 z-30 border-b border-white/10 bg-[#1C2126] text-[#F5F8FA] transition-colors'
+      : 'sticky top-0 z-30 border-b border-[#CFD7DF] bg-[#E9EEF2]/95 text-[#23272B] transition-colors';
+
   return (
-    <header
-      className={`sticky top-0 z-30 border-b transition-colors ${
-        darkSurface
-          ? 'border-[#8E98A1]/25 bg-[#1C2126] text-[#F5F8FA]'
-          : 'border-[#8E98A1]/35 bg-[#E9EEF2] text-[#23272B]'
-      }`}
-    >
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:gap-8 sm:px-6">
-        {/* Zone 1: Single-element Brand Wordmark */}
+    <header className={headerClass}>
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6">
+        {/* Zone 1: Single wordmark */}
         <button
           type="button"
           onClick={() => onNavigate('landing')}
-          className="font-display min-h-[44px] shrink-0 whitespace-nowrap text-lg font-bold tracking-tight"
+          className="font-display min-h-[44px] shrink-0 whitespace-nowrap text-[19px] font-bold tracking-[-0.03em]"
         >
           AAKSHA
         </button>
 
-        {/* Zone 2: Clean single-line text nav links */}
-        <nav
-          aria-label="Primary navigation"
-          className="no-scrollbar flex items-center gap-4 overflow-x-auto sm:gap-6"
-        >
-          {NAV_ITEMS.map((item) => {
-            const active = currentScreen === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onNavigate(item.id)}
-                aria-current={active ? 'page' : undefined}
-                className={`relative min-h-[44px] shrink-0 whitespace-nowrap text-sm transition-colors ${
-                  active
-                    ? darkSurface
-                      ? 'font-semibold text-white'
-                      : 'font-semibold text-[#23272B]'
-                    : darkSurface
-                      ? 'text-[#A7B1BA] hover:text-white'
-                      : 'text-[#505A63] hover:text-[#23272B]'
-                }`}
-              >
-                {item.label}
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-x-0 bottom-2 h-[2px] bg-[#D7262E]"
-                  />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+        {/* Zone 2: React Bits GooeyNav with WebGL2 liquid metaball pill */}
+        <div className="no-scrollbar flex min-w-0 items-center justify-center overflow-x-auto md:overflow-visible">
+          <GooeyNav
+            ariaLabel="Primary navigation"
+            items={NAV_ITEMS.map((item) => ({ label: item.label }))}
+            activeIndex={activeNavIndex}
+            onChange={(index) => {
+              const target = NAV_ITEMS[index];
+              if (target) onNavigate(target.id);
+            }}
+            theme={useDarkTextScheme ? 'dark' : 'light'}
+            color={useDarkTextScheme ? '#E5383B' : '#23272B'}
+            activeTextColor="#FFFFFF"
+            colors={useDarkTextScheme ? ['#E5383B', '#FFD9A0'] : ['#D7262E', '#23272B']}
+            size="sm"
+            frame={true}
+            particleCount={14}
+            spread={48}
+            animationTime={540}
+            gooeyness={0.52}
+            wobble={0.5}
+            hoverEffect={true}
+          />
+        </div>
 
-        {/* Zone 3: Single utility/primary action (Privacy reachable from every screen) */}
+        {/* Zone 3: Single Privacy action */}
         <div className="shrink-0">
           <button
             type="button"
             onClick={onOpenPrivacy}
-            className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-1.5 text-sm font-medium transition-colors ${
-              darkSurface
-                ? 'border-[#8E98A1]/40 text-[#E9EEF2] hover:border-[#E9EEF2]'
-                : 'border-[#8E98A1]/60 text-[#23272B] hover:border-[#23272B]'
+            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+              useDarkTextScheme
+                ? 'border border-white/15 bg-white/8 text-[#EEF1F4] hover:bg-white/16'
+                : 'border border-[#CFD7DF] bg-white text-[#23272B] hover:border-[#23272B]'
             }`}
           >
             <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Privacy</span>
+            <span className="hidden sm:inline">Privacy</span>
           </button>
         </div>
       </div>

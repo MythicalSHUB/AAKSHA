@@ -1,11 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  AlertCircle,
-  Camera,
-  Check,
-  RefreshCw,
-  Target,
-} from 'lucide-react';
+import { AlertCircle, Camera, Check, RefreshCw, Target } from 'lucide-react';
 import TiltedCard from '../components/reactbits/TiltedCard';
 import { generatePracticeChallenges } from '../lib/gemini';
 import type { PracticeChallenge, SessionPhoto, UserPreferences } from '../types';
@@ -57,24 +51,23 @@ export const PracticeScreen: React.FC<PracticeScreenProps> = ({
     onSetChallenges(
       challenges.map((c) => {
         if (c.id !== id) return c;
-        const nextCount = Math.min(c.targetCount, (c.completedCount ?? 0) + 1);
-        return { ...c, completedCount: nextCount };
+        return { ...c, completedCount: Math.min(c.targetCount, (c.completedCount ?? 0) + 1) };
       })
     );
   };
 
   return (
     <main className="min-h-[calc(100vh-3.5rem)] bg-[#E9EEF2] px-4 py-8 sm:px-6 lg:py-10">
-      <div className="mx-auto max-w-6xl space-y-6">
+      <div className="mx-auto max-w-7xl space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-[#23272B] sm:text-3xl">
+            <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-[#23272B] sm:text-3xl">
               Practice drills
             </h1>
-            <p className="mt-1 max-w-[62ch] text-sm text-[#505A63] sm:text-base">
+            <p className="mt-1 max-w-[60ch] text-sm text-[#4F5963] sm:text-base">
               {sessionIssues.length > 0
                 ? `Three focused assignments built from the ${photos.filter((p) => p.analysis).length} photo${photos.filter((p) => p.analysis).length === 1 ? '' : 's'} analyzed this session.`
-                : `Tailored ${preferences.shootingMode.toLowerCase()} exercises for ${preferences.skillLevel.toLowerCase()} photographers. Analyze a photo first for feedback-matched drills.`}
+                : `Tailored ${preferences.shootingMode.toLowerCase()} exercises for ${preferences.skillLevel.toLowerCase()} photographers.`}
             </p>
           </div>
 
@@ -98,22 +91,22 @@ export const PracticeScreen: React.FC<PracticeScreenProps> = ({
         </div>
 
         {error && (
-          <div className="flex items-start gap-2.5 rounded-sm border border-[#D7262E]/50 bg-[#F5F8FA] p-4 text-sm text-[#23272B]">
+          <div className="light-table-plate flex items-start gap-2.5 rounded-md border-[#D7262E]/50 p-4 text-sm text-[#23272B]">
             <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#D7262E]" aria-hidden="true" />
             <span>{error}</span>
           </div>
         )}
 
         {challenges.length === 0 && !loading ? (
-          <div className="rounded-sm border border-[#8E98A1]/45 bg-[#F5F8FA] p-8 text-center">
+          <div className="light-table-plate rounded-md p-10 text-center">
             <Target className="mx-auto h-8 w-8 text-[#23272B]" aria-hidden="true" />
-            <h2 className="font-display mt-3 text-xl font-semibold text-[#23272B]">
-              Ready for three short camera exercises?
+            <h2 className="font-display mt-3 text-xl font-bold text-[#23272B]">
+              Three camera drills, tuned to your habits
             </h2>
-            <p className="mx-auto mt-2 max-w-[54ch] text-sm text-[#505A63]">
+            <p className="mx-auto mt-2 max-w-[52ch] text-sm text-[#4F5963]">
               {sessionIssues.length > 0
-                ? 'AAKSHA spotted recurring lighting and framing opportunities in your shots. Tap above to build 3 custom drills.'
-                : 'Generate 3 starter exercises for your mode now, or analyze a photo first so drills match your exact habits.'}
+                ? 'AAKSHA noted your most frequent lighting and framing fixes this session. Tap above to build 3 custom assignments.'
+                : 'Generate 3 starter exercises for your shooting mode right now, or analyze a photo first for feedback-matched drills.'}
             </p>
           </div>
         ) : (
@@ -130,26 +123,26 @@ export const PracticeScreen: React.FC<PracticeScreenProps> = ({
                   scaleOnHover={1.015}
                   className="h-full"
                 >
-                  <article className="flex h-full flex-col justify-between rounded-sm border border-[#8E98A1]/50 bg-[#F5F8FA] p-6">
+                  <article className="light-table-plate flex h-full flex-col justify-between rounded-md p-6">
                     <div>
-                      <div className="flex items-center justify-between gap-2 text-xs text-[#505A63] tabular-nums">
-                        <span>
-                          Drill 0{idx + 1} · {challenge.targetSkill}
+                      <div className="flex items-center justify-between gap-2 text-xs text-[#4F5963] tabular-nums">
+                        <span className="font-medium">
+                          0{idx + 1} · {challenge.targetSkill}
                         </span>
-                        <span className={isFinished ? 'font-semibold text-[#23272B]' : ''}>
+                        <span className={isFinished ? 'font-semibold text-[#D7262E]' : ''}>
                           {done}/{challenge.targetCount} frames
                         </span>
                       </div>
 
-                      <h2 className="font-display mt-3 text-lg font-semibold leading-snug text-[#23272B]">
+                      <h2 className="font-display mt-3 text-lg font-bold leading-snug text-[#23272B]">
                         {challenge.title}
                       </h2>
 
-                      <p className="mt-2 text-sm leading-relaxed text-[#505A63]">
+                      <p className="mt-2 text-sm leading-relaxed text-[#4F5963]">
                         {challenge.brief}
                       </p>
 
-                      <ol className="mt-4 space-y-2 border-t border-[#8E98A1]/25 pt-4 text-sm text-[#23272B]">
+                      <ol className="mt-4 space-y-2 border-t border-[#E4E9EE] pt-4 text-sm text-[#23272B]">
                         {challenge.steps.map((step, sIdx) => (
                           <li key={sIdx} className="flex items-start gap-2">
                             <span className="font-semibold tabular-nums text-[#D7262E]">
@@ -161,7 +154,7 @@ export const PracticeScreen: React.FC<PracticeScreenProps> = ({
                       </ol>
                     </div>
 
-                    <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-[#8E98A1]/25 pt-4">
+                    <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-[#E4E9EE] pt-4">
                       <button
                         type="button"
                         onClick={() => onStartDrillInStudio(challenge)}
@@ -175,7 +168,7 @@ export const PracticeScreen: React.FC<PracticeScreenProps> = ({
                         type="button"
                         disabled={isFinished}
                         onClick={() => incrementProgress(challenge.id)}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-md border border-[#8E98A1]/60 px-3 py-2 text-xs font-semibold text-[#23272B] transition-colors hover:border-[#23272B] disabled:border-[#23272B] disabled:bg-[#E9EEF2]"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-md border border-[#CFD7DF] bg-[#FAFBFD] px-3 py-2 text-xs font-semibold text-[#23272B] transition-colors hover:border-[#23272B] disabled:border-[#23272B] disabled:bg-[#E9EEF2]"
                       >
                         {isFinished ? (
                           <>

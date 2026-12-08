@@ -7,7 +7,7 @@ import StudioScreen from './screens/StudioScreen';
 import AnalysisScreen from './screens/AnalysisScreen';
 import CompareScreen from './screens/CompareScreen';
 import PracticeScreen from './screens/PracticeScreen';
-import { analyzePhoto, askFollowUpQuestion } from './lib/gemini';
+import { analyzePhoto, askFollowUpQuestion, clearServerSessionCache } from './lib/gemini';
 import { imageUrlToDataUrl, type SamplePhotoAsset } from './lib/samples';
 import {
   DEFAULT_PREFERENCES,
@@ -157,6 +157,7 @@ export default function App() {
 
   const handleClearSession = useCallback(() => {
     analyzeAbortRef.current?.abort();
+    void clearServerSessionCache();
     setPhotos([]);
     setActivePhotoId(null);
     setAnalyzingId(null);
@@ -180,16 +181,27 @@ export default function App() {
     }
   }, [preferences.consentGiven, preferences.setupCompleted]);
 
+  // Reset scroll position when switching screens so navigating from the landing story starts at top
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [currentScreen]);
+
   const activePhoto = photos.find((p) => p.id === activePhotoId) || photos[photos.length - 1] || null;
+  const isLanding = currentScreen === 'landing';
   const isDarkTopBar = currentScreen === 'studio';
 
   return (
-    <div className="min-h-screen bg-[#E9EEF2] text-[#23272B]">
+    <div
+      className={`min-h-screen ${
+        isLanding ? 'bg-[#0E1114] text-[#EEF1F4]' : 'bg-[#E9EEF2] text-[#23272B]'
+      }`}
+    >
       <TopBar
         currentScreen={currentScreen}
         onNavigate={setCurrentScreen}
         onOpenPrivacy={() => setPrivacyOpen(true)}
         darkSurface={isDarkTopBar}
+        isLanding={isLanding}
         hasAnalysis={Boolean(activePhoto?.analysis)}
         canCompare={photos.length >= 2}
       />
@@ -200,6 +212,11 @@ export default function App() {
           onOpenCamera={handleOpenCameraFlow}
           onSelectSample={handleSelectSample}
           onOpenSetup={() => setCurrentScreen('setup')}
+          onSelectModeForSetup={(mode) => {
+            updatePreferences({ shootingMode: mode });
+            setCurrentScreen('setup');
+          }}
+          onOpenPractice={() => setCurrentScreen('practice')}
         />
       )}
 

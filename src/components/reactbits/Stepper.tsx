@@ -74,11 +74,11 @@ export const Stepper: React.FC<StepperProps> = ({
 
   return (
     <div
-      className={`w-full rounded-md border border-[#8E98A1]/40 bg-[#F5F8FA] ${stepCircleContainerClassName}`}
+      className={`light-table-plate w-full rounded-md ${stepCircleContainerClassName}`}
     >
       {/* Step progress rail */}
       <div
-        className={`flex items-center justify-between gap-2 border-b border-[#8E98A1]/30 px-5 py-4 sm:px-7 ${stepContainerClassName}`}
+        className={`flex items-center justify-between gap-2 border-b border-[#E4E9EE] px-5 py-4 sm:px-7 ${stepContainerClassName}`}
       >
         {stepsArray.map((_, idx) => {
           const stepNumber = idx + 1;

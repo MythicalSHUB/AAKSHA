@@ -7,6 +7,34 @@ import type {
   UserPreferences,
 } from '../types';
 
+/**
+ * Downscales any image data URL to a compact JPEG specifically for fast Gemini API transfer
+ * (~40-70KB instead of 400KB+), while keeping the crisp full-resolution image in local state for display.
+ */
+async function downscaleForInference(dataUrl: string, maxDim = 640, quality = 0.72): Promise<string> {
+  if (typeof document === 'undefined') return dataUrl;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const w = Math.max(1, Math.round(img.naturalWidth * scale));
+      const h = Math.max(1, Math.round(img.naturalHeight * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(dataUrl);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 async function postJson<T>(url: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     throw new Error('You appear to be offline. Reconnect to analyze photos with AAKSHA.');
@@ -19,9 +47,19 @@ async function postJson<T>(url: string, body: Record<string, unknown>, signal?: 
     signal,
   });
 
-  const data = await res.json().catch(() => ({}));
+  const rawText = await res.text();
+  let data: any = null;
+  try {
+    data = rawText ? JSON.parse(rawText) : null;
+  } catch {
+    data = null;
+  }
+
   if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status}). Please try again.`);
+    throw new Error(data?.error || `Request failed (${res.status}). Please tap Retry.`);
+  }
+  if (!data || typeof data !== 'object') {
+    throw new Error('The coaching server returned an empty response. Wait a moment and tap Retry.');
   }
   return data as T;
 }
@@ -49,24 +87,16 @@ export async function analyzePhoto(
   preferences: UserPreferences,
   signal?: AbortSignal
 ): Promise<PhotoAnalysisResult> {
-  let lastError: Error | null = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const result = await postJson<PhotoAnalysisResult>(
-        '/api/coach/analyze',
-        { image: imageDataUrl, preferences },
-        signal
-      );
-      if (!isValidAnalysis(result)) {
-        throw new Error('Analysis response had an unexpected format.');
-      }
-      return result;
-    } catch (err: any) {
-      if (err?.name === 'AbortError') throw err;
-      lastError = err instanceof Error ? err : new Error(String(err));
-    }
+  const compactImage = await downscaleForInference(imageDataUrl, 640, 0.72);
+  const result = await postJson<PhotoAnalysisResult>(
+    '/api/coach/analyze',
+    { image: compactImage, preferences },
+    signal
+  );
+  if (!isValidAnalysis(result)) {
+    throw new Error('Analysis response had an unexpected format. Please retry.');
   }
-  throw lastError || new Error('Could not complete photo analysis. Please retry.');
+  return result;
 }
 
 export async function fetchLiveCoachTip(
@@ -89,8 +119,9 @@ export async function askFollowUpQuestion(
   history: FollowUpMessage[],
   preferences: UserPreferences
 ): Promise<string> {
+  const compactImage = await downscaleForInference(imageDataUrl, 512, 0.7);
   const res = await postJson<{ answer: string }>('/api/coach/followup', {
-    image: imageDataUrl,
+    image: compactImage,
     question,
     analysis,
     history,
@@ -104,9 +135,13 @@ export async function comparePhotos(
   afterImage: string,
   preferences: UserPreferences
 ): Promise<CompareAnalysisResult> {
+  const [compactBefore, compactAfter] = await Promise.all([
+    downscaleForInference(beforeImage, 576, 0.7),
+    downscaleForInference(afterImage, 576, 0.7),
+  ]);
   return postJson<CompareAnalysisResult>('/api/coach/compare', {
-    beforeImage,
-    afterImage,
+    beforeImage: compactBefore,
+    afterImage: compactAfter,
     preferences,
   });
 }
@@ -120,4 +155,12 @@ export async function generatePracticeChallenges(
     preferences,
   });
   return res.challenges;
+}
+
+export async function clearServerSessionCache(): Promise<void> {
+  try {
+    await fetch('/api/coach/clear', { method: 'POST' });
+  } catch {
+    // Best-effort clear
+  }
 }

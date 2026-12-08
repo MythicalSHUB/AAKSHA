@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'crypto';
 import express, { Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
@@ -8,7 +9,20 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const MODEL_NAME = 'gemini-4-hydrogen';
+// Fast multimodal models: gemini-4-hydrogen (LOW thinking) + gemini-3.1-flash-lite (MINIMAL zero-thinking)
+const PRIMARY_ANALYSIS_MODEL = 'gemini-4-hydrogen';
+const FAST_FLASH_MODEL = 'gemini-3.1-flash-lite';
+
+// Ephemeral in-memory response cache (max 20 entries, never written to disk, cleared on Clear session)
+const analysisCache = new Map<string, any>();
+
+function cacheSet(key: string, value: any) {
+  if (analysisCache.size >= 20) {
+    const firstKey = analysisCache.keys().next().value;
+    if (firstKey) analysisCache.delete(firstKey);
+  }
+  analysisCache.set(key, value);
+}
 
 function getAiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -40,27 +54,25 @@ function buildSystemInstruction(prefs: CoachPrefsPayload): string {
 
   const skillGuide =
     skill === 'Beginner'
-      ? 'Use plain, everyday words. Avoid camera jargon (say "tap to brighten" or "take two steps back" rather than "exposure compensation" or "focal length").'
+      ? 'Use plain everyday words with zero jargon.'
       : skill === 'Hobbyist'
-        ? 'Use clear practical photography terms with brief context (e.g., rule of thirds, side light, leading lines, slight exposure adjustment).'
-        : 'Speak peer-to-peer using precise photographic craft terms (exposure compensation, focal length compression, key-to-fill ratio, micro-contrast, negative space).';
+        ? 'Use practical photography terms with brief context.'
+        : 'Use concise enthusiast terms like exposure compensation, focal compression, and key-to-fill ratio.';
 
   const langGuide =
     language === 'Hindi'
-      ? 'Write ALL user-facing text values (summary, topFix, explanations, fixes, pose names, pose steps, tips, shortNote, answers) in natural Hindi (Devanagari script). Keep JSON property keys in English.'
+      ? 'Write all user-facing strings in natural Hindi (Devanagari). Keep JSON keys in English.'
       : language === 'Marathi'
-        ? 'Write ALL user-facing text values (summary, topFix, explanations, fixes, pose names, pose steps, tips, shortNote, answers) in natural Marathi (Devanagari script). Keep JSON property keys in English.'
-        : 'Write ALL user-facing text values in plain, active-voice English.';
+        ? 'Write all user-facing strings in natural Marathi (Devanagari). Keep JSON keys in English.'
+        : 'Write all user-facing strings in concise, active-voice English.';
 
   return [
-    'You are AAKSHA, a friendly, observant, expert photography coach.',
-    `Tailor every recommendation to the user's shooting mode (${mode}), skill level (${skill}), preferred look (${style}), and language (${language}).`,
+    `You are AAKSHA, an expert photography coach tailoring feedback for ${mode} (${skill}, ${style}, ${language}).`,
     skillGuide,
     langGuide,
-    'Always give concrete physical actions: where to step, how high to hold the phone, which way to turn toward the light, or what to move out of the edge of the frame.',
-    'Scores (1 to 10) rate photographic technique ONLY (lighting, framing, camera placement, and pose craft) — NEVER the person.',
-    'STRICT ETHICS RULE: Never comment on, evaluate, or score attractiveness, facial features, body shape, skin tone, weight, age, ethnicity, or clothing. Never identify people. If the user asks for any judgment about appearance or identity, politely redirect the conversation strictly to light, framing, camera angle, and pose.',
-    'If the photo is too dark, overly blurry, or obstructed to judge reliably, set confidence to "low" and tell the user clearly what is needed (more light, steadier hand, cleaner lens) instead of guessing.',
+    'Give concrete physical actions (where to step, camera height, turn toward light). Keep every string crisp and brief.',
+    'Scores (1-10) rate photographic technique only, never the person. Never comment on attractiveness, face, body, skin, weight, age, ethnicity, or clothing, and never identify people. Redirect any appearance question to light, framing, and pose.',
+    'If the image is too dark or blurry to judge, set confidence to "low" and state what is needed.',
   ].join(' ');
 }
 
@@ -70,31 +82,23 @@ const fullAnalysisSchema = {
     scene: {
       type: Type.OBJECT,
       properties: {
-        type: { type: Type.STRING, description: 'Short scene type label, e.g. Indoor backlit portrait or Coastal landscape' },
-        summary: { type: Type.STRING, description: 'One plain sentence describing what is happening in the frame.' },
+        type: { type: Type.STRING },
+        summary: { type: Type.STRING },
       },
       required: ['type', 'summary'],
     },
-    topFix: {
-      type: Type.STRING,
-      description: 'The single highest-impact physical adjustment to try next (max 18 words).',
-    },
+    topFix: { type: Type.STRING },
     lighting: {
       type: Type.OBJECT,
       properties: {
-        condition: { type: Type.STRING, description: 'e.g. Strong backlight, Soft window side light, Flat overhead light' },
-        direction: { type: Type.STRING, description: 'Where the main light comes from relative to the subject.' },
-        quality: { type: Type.STRING, description: 'e.g. Harsh, Diffused, Even, Directional' },
-        score: { type: Type.INTEGER, description: 'Technique score from 1 to 10.' },
-        explanation: { type: Type.STRING, description: 'Plain description of how light currently hits the subject.' },
-        fixes: {
-          type: Type.ARRAY,
-          items: { type: Type.STRING },
-          description: '1 to 3 concrete lighting actions.',
-        },
+        condition: { type: Type.STRING },
+        direction: { type: Type.STRING },
+        quality: { type: Type.STRING },
+        score: { type: Type.INTEGER },
+        explanation: { type: Type.STRING },
+        fixes: { type: Type.ARRAY, items: { type: Type.STRING } },
         lightArrow: {
           type: Type.OBJECT,
-          description: 'Normalized 0-1 coordinates for an arrow showing primary light direction across the photo.',
           properties: {
             fromX: { type: Type.NUMBER },
             fromY: { type: Type.NUMBER },
@@ -109,10 +113,9 @@ const fullAnalysisSchema = {
     composition: {
       type: Type.OBJECT,
       properties: {
-        score: { type: Type.INTEGER, description: 'Technique score from 1 to 10.' },
+        score: { type: Type.INTEGER },
         subjectBox: {
           type: Type.OBJECT,
-          description: 'Normalized 0-1 bounding box around the main subject.',
           properties: {
             x: { type: Type.NUMBER },
             y: { type: Type.NUMBER },
@@ -123,20 +126,15 @@ const fullAnalysisSchema = {
         },
         suggestedSubjectPoint: {
           type: Type.OBJECT,
-          description: 'Normalized 0-1 point where the subject center should ideally sit.',
           properties: {
             x: { type: Type.NUMBER },
             y: { type: Type.NUMBER },
           },
           required: ['x', 'y'],
         },
-        horizonTiltDeg: {
-          type: Type.NUMBER,
-          description: 'Estimated horizon tilt in degrees (-20 to +20, 0 if level or not applicable). Positive means sloping down to the right.',
-        },
+        horizonTiltDeg: { type: Type.NUMBER },
         suggestedCrop: {
           type: Type.OBJECT,
-          description: 'Normalized 0-1 box for an improved tighter or cleaner crop.',
           properties: {
             x: { type: Type.NUMBER },
             y: { type: Type.NUMBER },
@@ -145,20 +143,9 @@ const fullAnalysisSchema = {
           },
           required: ['x', 'y', 'w', 'h'],
         },
-        issues: {
-          type: Type.ARRAY,
-          items: { type: Type.STRING },
-          description: '1 to 3 clear framing issues noticed.',
-        },
-        fixes: {
-          type: Type.ARRAY,
-          items: { type: Type.STRING },
-          description: '1 to 3 concrete framing fixes.',
-        },
-        shortNote: {
-          type: Type.STRING,
-          description: 'Very short 3 to 5 word handwritten grease-pencil note for the frame, e.g. "shift left a third" or "level the sea line".',
-        },
+        issues: { type: Type.ARRAY, items: { type: Type.STRING } },
+        fixes: { type: Type.ARRAY, items: { type: Type.STRING } },
+        shortNote: { type: Type.STRING },
       },
       required: [
         'score',
@@ -174,30 +161,26 @@ const fullAnalysisSchema = {
     camera: {
       type: Type.OBJECT,
       properties: {
-        score: { type: Type.INTEGER, description: 'Technique score from 1 to 10.' },
-        currentAngle: { type: Type.STRING, description: 'Current camera angle and height.' },
-        suggestedAngle: { type: Type.STRING, description: 'Better camera angle and height.' },
-        moveInstruction: { type: Type.STRING, description: 'Concrete physical movement for the photographer.' },
-        distanceAdvice: { type: Type.STRING, description: 'Step closer, step back, or focal framing guidance.' },
+        score: { type: Type.INTEGER },
+        currentAngle: { type: Type.STRING },
+        suggestedAngle: { type: Type.STRING },
+        moveInstruction: { type: Type.STRING },
+        distanceAdvice: { type: Type.STRING },
       },
       required: ['score', 'currentAngle', 'suggestedAngle', 'moveInstruction', 'distanceAdvice'],
     },
     pose: {
       type: Type.OBJECT,
       properties: {
-        applicable: { type: Type.BOOLEAN, description: 'True ONLY if one or more people are the subject of the photo.' },
-        score: { type: Type.INTEGER, description: 'Pose craft score 1 to 10 (use 0 if not applicable).' },
+        applicable: { type: Type.BOOLEAN },
+        score: { type: Type.INTEGER },
         suggestions: {
           type: Type.ARRAY,
-          description: '2 to 3 named pose ideas matched to this exact scene, each with 3 short actionable steps. Empty array if not applicable.',
           items: {
             type: Type.OBJECT,
             properties: {
               name: { type: Type.STRING },
-              steps: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
+              steps: { type: Type.ARRAY, items: { type: Type.STRING } },
             },
             required: ['name', 'steps'],
           },
@@ -205,14 +188,8 @@ const fullAnalysisSchema = {
       },
       required: ['applicable', 'score', 'suggestions'],
     },
-    confidence: {
-      type: Type.STRING,
-      description: 'Must be "low", "medium", or "high".',
-    },
-    unclearReason: {
-      type: Type.STRING,
-      description: 'Optional note if confidence is low, explaining what is needed (more light, steadier hand).',
-    },
+    confidence: { type: Type.STRING },
+    unclearReason: { type: Type.STRING },
   },
   required: ['scene', 'topFix', 'lighting', 'composition', 'camera', 'pose', 'confidence'],
 };
@@ -232,38 +209,44 @@ function validateAndNormalizeAnalysis(raw: unknown) {
     throw new Error('Model returned non-object analysis payload.');
   }
   const d = raw as Record<string, any>;
-  if (!d.scene?.summary || !d.topFix || !d.lighting || !d.composition || !d.camera || !d.pose) {
-    throw new Error('Analysis payload is missing required sections.');
-  }
 
-  const subBox = d.composition.subjectBox || { x: 0.3, y: 0.25, w: 0.4, h: 0.5 };
-  const cropBox = d.composition.suggestedCrop || { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
-  const sugPt = d.composition.suggestedSubjectPoint || { x: 0.34, y: 0.45 };
-  const arrow = d.lighting.lightArrow || { fromX: 0.15, fromY: 0.15, toX: 0.5, toY: 0.5 };
+  const lightingRaw = d.lighting && typeof d.lighting === 'object' ? d.lighting : {};
+  const compRaw = d.composition && typeof d.composition === 'object' ? d.composition : {};
+  const cameraRaw = d.camera && typeof d.camera === 'object' ? d.camera : {};
+  const poseRaw = d.pose && typeof d.pose === 'object' ? d.pose : {};
+  const sceneRaw = d.scene && typeof d.scene === 'object' ? d.scene : {};
+
+  const subBox = compRaw.subjectBox || { x: 0.3, y: 0.25, w: 0.4, h: 0.5 };
+  const cropBox = compRaw.suggestedCrop || { x: 0.08, y: 0.08, w: 0.84, h: 0.84 };
+  const sugPt = compRaw.suggestedSubjectPoint || { x: 0.34, y: 0.45 };
+  const arrow = lightingRaw.lightArrow || { fromX: 0.15, fromY: 0.15, toX: 0.5, toY: 0.5 };
 
   const normalizeBox = (b: any) => {
     const x = clamp01(b?.x, 0.25);
     const y = clamp01(b?.y, 0.2);
-    const w = Math.max(0.08, Math.min(1 - x, typeof b?.w === 'number' ? b.w : 0.45));
-    const h = Math.max(0.08, Math.min(1 - y, typeof b?.h === 'number' ? b.h : 0.5));
+    const rawW = typeof b?.w === 'number' && Number.isFinite(b.w) ? b.w : 0.45;
+    const rawH = typeof b?.h === 'number' && Number.isFinite(b.h) ? b.h : 0.5;
+    const w = Math.max(0.08, Math.min(1 - x, rawW));
+    const h = Math.max(0.08, Math.min(1 - y, rawH));
     return { x, y, w, h };
   };
 
   const confidenceVal = ['low', 'medium', 'high'].includes(d.confidence) ? d.confidence : 'medium';
+  const poseApplicable = Boolean(poseRaw.applicable);
 
   return {
     scene: {
-      type: String(d.scene.type || 'Scene'),
-      summary: String(d.scene.summary),
+      type: String(sceneRaw.type || 'Scene'),
+      summary: String(sceneRaw.summary || 'Photo reviewed for lighting, framing, and camera position.'),
     },
-    topFix: String(d.topFix),
+    topFix: String(d.topFix || lightingRaw.fixes?.[0] || compRaw.fixes?.[0] || 'Turn toward softer side light and level your frame.'),
     lighting: {
-      condition: String(d.lighting.condition || 'Ambient light'),
-      direction: String(d.lighting.direction || 'Front'),
-      quality: String(d.lighting.quality || 'Moderate'),
-      score: clampScore(d.lighting.score, 6),
-      explanation: String(d.lighting.explanation || ''),
-      fixes: Array.isArray(d.lighting.fixes) ? d.lighting.fixes.slice(0, 3).map(String) : [],
+      condition: String(lightingRaw.condition || 'Ambient light'),
+      direction: String(lightingRaw.direction || 'Side'),
+      quality: String(lightingRaw.quality || 'Moderate'),
+      score: clampScore(lightingRaw.score, 6),
+      explanation: String(lightingRaw.explanation || 'Check how the brightest light source falls across your subject.'),
+      fixes: Array.isArray(lightingRaw.fixes) ? lightingRaw.fixes.slice(0, 3).map(String) : [],
       lightArrow: {
         fromX: clamp01(arrow.fromX, 0.15),
         fromY: clamp01(arrow.fromY, 0.15),
@@ -272,34 +255,34 @@ function validateAndNormalizeAnalysis(raw: unknown) {
       },
     },
     composition: {
-      score: clampScore(d.composition.score, 6),
+      score: clampScore(compRaw.score, 6),
       subjectBox: normalizeBox(subBox),
       suggestedSubjectPoint: {
         x: clamp01(sugPt.x, 0.35),
         y: clamp01(sugPt.y, 0.45),
       },
       horizonTiltDeg:
-        typeof d.composition.horizonTiltDeg === 'number' && Number.isFinite(d.composition.horizonTiltDeg)
-          ? Math.max(-25, Math.min(25, Number(d.composition.horizonTiltDeg.toFixed(1))))
+        typeof compRaw.horizonTiltDeg === 'number' && Number.isFinite(compRaw.horizonTiltDeg)
+          ? Math.max(-25, Math.min(25, Number(compRaw.horizonTiltDeg.toFixed(1))))
           : 0,
       suggestedCrop: normalizeBox(cropBox),
-      issues: Array.isArray(d.composition.issues) ? d.composition.issues.slice(0, 3).map(String) : [],
-      fixes: Array.isArray(d.composition.fixes) ? d.composition.fixes.slice(0, 3).map(String) : [],
-      shortNote: d.composition.shortNote ? String(d.composition.shortNote) : undefined,
+      issues: Array.isArray(compRaw.issues) ? compRaw.issues.slice(0, 3).map(String) : [],
+      fixes: Array.isArray(compRaw.fixes) ? compRaw.fixes.slice(0, 3).map(String) : [],
+      shortNote: compRaw.shortNote ? String(compRaw.shortNote) : undefined,
     },
     camera: {
-      score: clampScore(d.camera.score, 6),
-      currentAngle: String(d.camera.currentAngle || 'Eye level'),
-      suggestedAngle: String(d.camera.suggestedAngle || 'Adjusted eye level'),
-      moveInstruction: String(d.camera.moveInstruction || ''),
-      distanceAdvice: String(d.camera.distanceAdvice || ''),
+      score: clampScore(cameraRaw.score, 6),
+      currentAngle: String(cameraRaw.currentAngle || 'Eye level'),
+      suggestedAngle: String(cameraRaw.suggestedAngle || 'Adjusted eye level'),
+      moveInstruction: String(cameraRaw.moveInstruction || 'Take one small step to simplify the background.'),
+      distanceAdvice: String(cameraRaw.distanceAdvice || 'Keep comfortable framing margin around the subject.'),
     },
     pose: {
-      applicable: Boolean(d.pose.applicable),
-      score: d.pose.applicable ? clampScore(d.pose.score, 6) : 0,
+      applicable: poseApplicable,
+      score: poseApplicable ? clampScore(poseRaw.score, 6) : 0,
       suggestions:
-        d.pose.applicable && Array.isArray(d.pose.suggestions)
-          ? d.pose.suggestions.slice(0, 3).map((p: any) => ({
+        poseApplicable && Array.isArray(poseRaw.suggestions)
+          ? poseRaw.suggestions.slice(0, 3).map((p: any) => ({
               name: String(p?.name || 'Natural stance'),
               steps: Array.isArray(p?.steps) ? p.steps.slice(0, 3).map(String) : [],
             }))
@@ -327,7 +310,16 @@ function parseJsonResponse(text: string | undefined): any {
     .replace(/^```json\s*/i, '')
     .replace(/^```\s*/i, '')
     .replace(/\s*```$/i, '');
-  return JSON.parse(cleaned);
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+    }
+    throw new Error('Could not parse JSON from Gemini response.');
+  }
 }
 
 function mapApiError(err: any): { status: number; message: string } {
@@ -335,24 +327,111 @@ function mapApiError(err: any): { status: number; message: string } {
   if (msg.includes('GEMINI_API_KEY')) {
     return { status: 500, message: 'Gemini API key is missing on the server. Check Settings > Secrets.' };
   }
+  if (msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('high demand')) {
+    return {
+      status: 503,
+      message: 'Gemini is experiencing a brief traffic spike right now. Wait a moment and tap Retry.',
+    };
+  }
   if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
-    return { status: 429, message: 'Coaching requests are temporarily rate-limited. Wait a few seconds and try again.' };
+    return { status: 429, message: 'Coaching requests are temporarily rate-limited. Wait a few seconds and retry.' };
   }
   if (msg.includes('403') || msg.includes('PERMISSION_DENIED') || msg.includes('API_KEY_INVALID')) {
     return { status: 403, message: 'API key was rejected by Gemini. Verify your key in Settings > Secrets.' };
   }
-  return { status: 502, message: 'Could not reach the coaching model cleanly. Please try again.' };
+  return { status: 502, message: 'Could not reach Gemini cleanly. Tap Retry to try again.' };
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isRetryableError(err: any): boolean {
+  const msg = String(err?.message || err || '');
+  const status = err?.status;
+  return (
+    status === 503 ||
+    status === 500 ||
+    msg.includes('503') ||
+    msg.includes('UNAVAILABLE') ||
+    msg.includes('high demand') ||
+    msg.includes('Empty text')
+  );
+}
+
+/**
+ * Calls gemini-3.1-flash-lite (zero-thinking MINIMAL for ~1.5s latency) with fast
+ * exponential backoff retries on transient 503 bursts, falling back to gemini-4-hydrogen
+ * if the lite endpoint stays busy.
+ */
+async function callWithFastFailover(
+  contents: any,
+  configBase: Record<string, any>
+) {
+  const ai = getAiClient();
+  const plan: { model: string; level: ThinkingLevel; retries: number }[] = [
+    { model: FAST_FLASH_MODEL, level: ThinkingLevel.MINIMAL, retries: 3 },
+    { model: PRIMARY_ANALYSIS_MODEL, level: ThinkingLevel.LOW, retries: 1 },
+  ];
+
+  let lastErr: any = null;
+
+  for (const target of plan) {
+    for (let attempt = 0; attempt < target.retries; attempt++) {
+      try {
+        const timeoutPromise = new Promise<never>((_resolve, reject) => {
+          setTimeout(
+            () => reject(new Error('503 UNAVAILABLE: Request timed out during high demand.')),
+            14000
+          );
+        });
+
+        const response = await Promise.race([
+          ai.models.generateContent({
+            model: target.model,
+            contents,
+            config: {
+              ...configBase,
+              thinkingConfig: { thinkingLevel: target.level },
+            },
+          }),
+          timeoutPromise,
+        ]);
+
+        if (!response.text) {
+          throw new Error(`Empty text from ${target.model}`);
+        }
+        return response;
+      } catch (err: any) {
+        lastErr = err;
+        // Stop retrying this target immediately on hard auth/quota errors
+        if (!isRetryableError(err)) {
+          break;
+        }
+        if (attempt < target.retries - 1) {
+          await sleep(450 * Math.pow(2, attempt));
+        }
+      }
+    }
+  }
+
+  throw lastErr || new Error('Gemini analysis failed after retries.');
 }
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '15mb' }));
+  app.use(express.json({ limit: '12mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ ok: true, model: MODEL_NAME });
+    res.json({ ok: true, fastModel: FAST_FLASH_MODEL, primaryModel: PRIMARY_ANALYSIS_MODEL });
   });
 
-  // 1. Full structured photo analysis with 1 automatic retry on schema/parse failure
+  app.post('/api/coach/clear', (_req: Request, res: Response) => {
+    analysisCache.clear();
+    res.json({ ok: true });
+  });
+
+  // 1. Full structured photo analysis (fast zero-thinking Flash Lite primary + Flash 4 LOW failover + ephemeral cache)
   app.post('/api/coach/analyze', async (req: Request, res: Response) => {
     const { image, preferences } = req.body || {};
     if (!image || typeof image !== 'string') {
@@ -360,50 +439,49 @@ async function startServer() {
       return;
     }
 
+    const cacheKey = crypto
+      .createHash('sha1')
+      .update(image.slice(0, 6000) + '|' + image.length + '|' + JSON.stringify(preferences || {}))
+      .digest('hex');
+
+    if (analysisCache.has(cacheKey)) {
+      res.json(analysisCache.get(cacheKey));
+      return;
+    }
+
     const { mimeType, data } = extractBase64(image);
     const systemInstruction = buildSystemInstruction(preferences || {});
 
     const promptText =
-      'Inspect this photograph carefully as a working photo editor marking a contact sheet. ' +
-      'Provide exact normalized 0-1 coordinates for subjectBox, suggestedSubjectPoint, suggestedCrop, and lightArrow. ' +
-      'Estimate horizonTiltDeg accurately (positive if the horizon slopes downward to the right, negative if upward to the right, 0 if level or no horizon). ' +
-      'Keep every instruction concrete, physical, and concise.';
+      'Analyze this photo like a photo editor marking a contact sheet. ' +
+      'Give normalized 0-1 subjectBox, suggestedSubjectPoint, suggestedCrop, lightArrow, accurate horizonTiltDeg, a 3-5 word shortNote, concise fixes (max 2-3 per section), and 2 pose ideas (3 short steps each) only if people are present.';
 
-    let lastErr: any = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const ai = getAiClient();
-        const response = await ai.models.generateContent({
-          model: MODEL_NAME,
-          contents: {
-            parts: [
-              { inlineData: { mimeType, data } },
-              { text: promptText },
-            ],
-          },
-          config: {
-            systemInstruction,
-            responseMimeType: 'application/json',
-            responseSchema: fullAnalysisSchema,
-            thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
-          },
-        });
+    try {
+      const response = await callWithFastFailover(
+        {
+          parts: [
+            { inlineData: { mimeType, data } },
+            { text: promptText },
+          ],
+        },
+        {
+          systemInstruction,
+          responseMimeType: 'application/json',
+          responseSchema: fullAnalysisSchema,
+        }
+      );
 
-        const parsed = parseJsonResponse(response.text);
-        const validated = validateAndNormalizeAnalysis(parsed);
-        res.json(validated);
-        return;
-      } catch (err) {
-        lastErr = err;
-        console.error(`[analyze] attempt ${attempt + 1} failed:`, err);
-      }
+      const parsed = parseJsonResponse(response.text);
+      const validated = validateAndNormalizeAnalysis(parsed);
+      cacheSet(cacheKey, validated);
+      res.json(validated);
+    } catch (err) {
+      const mapped = mapApiError(err);
+      res.status(mapped.status).json({ error: mapped.message });
     }
-
-    const mapped = mapApiError(lastErr);
-    res.status(mapped.status).json({ error: mapped.message });
   });
 
-  // 2. Live coach 4-second viewfinder tip (fast, max 12 words)
+  // 2. Live coach 4-second viewfinder tip (ultra-fast MINIMAL thinking)
   app.post('/api/coach/live-tip', async (req: Request, res: Response) => {
     const { image, preferences, previousTip } = req.body || {};
     if (!image || typeof image !== 'string') {
@@ -412,32 +490,29 @@ async function startServer() {
     }
 
     try {
-      const ai = getAiClient();
       const { mimeType, data } = extractBase64(image);
       const systemInstruction = buildSystemInstruction(preferences || {});
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: {
+      const response = await callWithFastFailover(
+        {
           parts: [
             { inlineData: { mimeType, data } },
             {
               text:
-                'Give ONE immediate, concrete physical adjustment for this live camera viewfinder in MAXIMUM 12 words. ' +
-                (previousTip ? `Avoid repeating this exact previous tip unless still urgent: "${previousTip}". ` : '') +
-                'Return a normalized 0-1 focal point where the photographer should look.',
+                'Give ONE physical camera adjustment for this live viewfinder in MAX 12 words. ' +
+                (previousTip ? `Avoid repeating: "${previousTip}". ` : '') +
+                'Include normalized 0-1 point.',
             },
           ],
         },
-        config: {
+        {
           systemInstruction,
           responseMimeType: 'application/json',
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           responseSchema: {
             type: Type.OBJECT,
             properties: {
-              tip: { type: Type.STRING, description: 'Max 12 words, concrete physical action.' },
-              focusArea: { type: Type.STRING, description: 'One of: light, framing, camera, pose, steady' },
+              tip: { type: Type.STRING },
+              focusArea: { type: Type.STRING },
               point: {
                 type: Type.OBJECT,
                 properties: {
@@ -449,8 +524,8 @@ async function startServer() {
             },
             required: ['tip', 'focusArea'],
           },
-        },
-      });
+        }
+      );
 
       const parsed = parseJsonResponse(response.text);
       const validAreas = ['light', 'framing', 'camera', 'pose', 'steady'];
@@ -462,7 +537,6 @@ async function startServer() {
           : undefined,
       });
     } catch (err) {
-      console.error('[live-tip] error:', err);
       const mapped = mapApiError(err);
       res.status(mapped.status).json({ error: mapped.message });
     }
@@ -477,42 +551,36 @@ async function startServer() {
     }
 
     try {
-      const ai = getAiClient();
       const { mimeType, data } = extractBase64(image);
       const systemInstruction =
         buildSystemInstruction(preferences || {}) +
-        ' Answer concisely in 2 to 4 plain sentences with specific physical actions tied to this photo.';
+        ' Answer concisely in 2 to 3 plain sentences with specific physical actions tied to this photo.';
 
       const historyText = Array.isArray(history)
         ? history
-            .slice(-6)
+            .slice(-4)
             .map((m: any) => `${m.role === 'user' ? 'Photographer' : 'Coach'}: ${m.text}`)
             .join('\n')
         : '';
 
       const contextNote = analysis
-        ? `Previous analysis summary: ${analysis.scene?.summary || ''}. Top fix: ${analysis.topFix || ''}. Lighting: ${analysis.lighting?.condition || ''}.`
+        ? `Summary: ${analysis.scene?.summary || ''}. Top fix: ${analysis.topFix || ''}.`
         : '';
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: {
+      const response = await callWithFastFailover(
+        {
           parts: [
             { inlineData: { mimeType, data } },
             {
-              text: `${contextNote}\n${historyText ? `Recent Q&A:\n${historyText}\n` : ''}Photographer's follow-up question: ${question.trim()}`,
+              text: `${contextNote}\n${historyText ? `${historyText}\n` : ''}Question: ${question.trim()}`,
             },
           ],
         },
-        config: {
-          systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      });
+        { systemInstruction }
+      );
 
       res.json({ answer: (response.text || 'Try shifting slightly toward softer side light and reframing.').trim() });
     } catch (err) {
-      console.error('[followup] error:', err);
       const mapped = mapApiError(err);
       res.status(mapped.status).json({ error: mapped.message });
     }
@@ -527,14 +595,12 @@ async function startServer() {
     }
 
     try {
-      const ai = getAiClient();
       const before = extractBase64(beforeImage);
       const after = extractBase64(afterImage);
       const systemInstruction = buildSystemInstruction(preferences || {});
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: {
+      const response = await callWithFastFailover(
+        {
           parts: [
             { text: 'Photo 1 (Original):' },
             { inlineData: { mimeType: before.mimeType, data: before.data } },
@@ -542,15 +608,14 @@ async function startServer() {
             { inlineData: { mimeType: after.mimeType, data: after.data } },
             {
               text:
-                'Compare Photo 1 (Original) against Photo 2 (Retake) purely on photographic technique (lighting, framing, horizon, camera angle, pose). ' +
-                'List 2 to 4 concrete things that improved, give an overall technique score (1-10) for each photo, and suggest one clear next thing to try.',
+                'Compare Photo 1 (Original) vs Photo 2 (Retake) on technique only (light, framing, horizon, angle, pose). ' +
+                'List 2-3 improvements, give 1-10 technique scores for each, and one next thing to try.',
             },
           ],
         },
-        config: {
+        {
           systemInstruction,
           responseMimeType: 'application/json',
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
           responseSchema: {
             type: Type.OBJECT,
             properties: {
@@ -562,8 +627,8 @@ async function startServer() {
             },
             required: ['summary', 'improvements', 'nextTry', 'beforeScore', 'afterScore'],
           },
-        },
-      });
+        }
+      );
 
       const parsed = parseJsonResponse(response.text);
       res.json({
@@ -574,31 +639,27 @@ async function startServer() {
         afterScore: clampScore(parsed?.afterScore, 7),
       });
     } catch (err) {
-      console.error('[compare] error:', err);
       const mapped = mapApiError(err);
       res.status(mapped.status).json({ error: mapped.message });
     }
   });
 
-  // 5. Personalized practice challenges based on session issues
+  // 5. Personalized practice challenges
   app.post('/api/coach/practice', async (req: Request, res: Response) => {
     const { issues, preferences } = req.body || {};
 
     try {
-      const ai = getAiClient();
       const systemInstruction = buildSystemInstruction(preferences || {});
       const issueList =
         Array.isArray(issues) && issues.length > 0
-          ? `Frequent issues spotted in this session:\n- ${issues.slice(0, 10).join('\n- ')}`
-          : `No photos analyzed yet this session. Create 3 practical foundational drills for ${preferences?.shootingMode || 'Portrait'} photography at ${preferences?.skillLevel || 'Beginner'} level.`;
+          ? `Session issues:\n- ${issues.slice(0, 8).join('\n- ')}`
+          : `Create 3 foundational ${preferences?.shootingMode || 'Portrait'} drills for ${preferences?.skillLevel || 'Beginner'} level.`;
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: `${issueList}\n\nDesign exactly 3 focused, hands-on photography practice challenges. Each challenge should be actionable with a phone right now and target a specific habit (light, framing, angle, or pose).`,
-        config: {
+      const response = await callWithFastFailover(
+        `${issueList}\nReturn exactly 3 concise hands-on phone photography practice challenges.`,
+        {
           systemInstruction,
           responseMimeType: 'application/json',
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           responseSchema: {
             type: Type.OBJECT,
             properties: {
@@ -608,11 +669,11 @@ async function startServer() {
                   type: Type.OBJECT,
                   properties: {
                     id: { type: Type.STRING },
-                    title: { type: Type.STRING, description: 'Concrete mission title, e.g. Shoot 3 portraits with window light to your side' },
-                    targetSkill: { type: Type.STRING, description: 'e.g. Side lighting, Level horizons, Cleaner framing' },
-                    brief: { type: Type.STRING, description: 'One concise sentence on why this drill helps.' },
+                    title: { type: Type.STRING },
+                    targetSkill: { type: Type.STRING },
+                    brief: { type: Type.STRING },
                     steps: { type: Type.ARRAY, items: { type: Type.STRING } },
-                    targetCount: { type: Type.INTEGER, description: 'Number of frames to shoot, typically 3 to 5.' },
+                    targetCount: { type: Type.INTEGER },
                   },
                   required: ['id', 'title', 'targetSkill', 'brief', 'steps', 'targetCount'],
                 },
@@ -620,8 +681,8 @@ async function startServer() {
             },
             required: ['challenges'],
           },
-        },
-      });
+        }
+      );
 
       const parsed = parseJsonResponse(response.text);
       const list = Array.isArray(parsed?.challenges) ? parsed.challenges.slice(0, 3) : [];
@@ -641,7 +702,6 @@ async function startServer() {
         })),
       });
     } catch (err) {
-      console.error('[practice] error:', err);
       const mapped = mapApiError(err);
       res.status(mapped.status).json({ error: mapped.message });
     }
