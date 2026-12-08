@@ -51,10 +51,8 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   try {
-    const clientIp =
-      req.headers.get('x-nf-client-connection-ip') ||
-      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-      'netlify-client';
+    // Only trust Netlify's edge-injected client IP header (never client-spoofable X-Forwarded-For)
+    const clientIp = req.headers.get('x-nf-client-connection-ip')?.trim() || 'netlify-client';
     const result = await handleCoachApiRequest(method, url.pathname, parsedBody, clientIp);
     return jsonResponse(result.status, result.body, result.headers);
   } catch {

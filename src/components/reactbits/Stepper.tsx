@@ -113,7 +113,7 @@ export const Stepper: React.FC<StepperProps> = ({
                   transition={{ type: 'spring', stiffness: 400, damping: 24 }}
                   className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums transition-colors ${
                     isActive
-                      ? 'border-[#E5383B] bg-[#E5383B] text-white shadow-[0_0_20px_-4px_rgba(229,56,59,0.85)]'
+                      ? 'border-[#C92428] bg-[#C92428] text-white shadow-[0_0_20px_-4px_rgba(201,36,40,0.85)]'
                       : isCompleted
                         ? 'border-[#FFD9A0]/60 bg-[#FFD9A0]/15 text-[#FFD9A0]'
                         : 'border-white/20 bg-white/[0.03] text-[#8E98A1]'
@@ -198,7 +198,7 @@ export const Stepper: React.FC<StepperProps> = ({
             type="button"
             onClick={handleNext}
             disabled={!proceedAllowed}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#E5383B] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_10px_28px_-10px_rgba(229,56,59,0.75)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#D7262E] disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-white/40 disabled:shadow-none disabled:hover:translate-y-0"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#C92428] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_10px_28px_-10px_rgba(201,36,40,0.75)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#AE1E22] disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-[#9AA4AE] disabled:shadow-none disabled:hover:translate-y-0"
           >
             <span>{isLastStep ? completeButtonText : nextButtonText}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

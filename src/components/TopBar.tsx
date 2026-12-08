@@ -89,9 +89,9 @@ export const TopBar: React.FC<TopBarProps> = ({
               if (target) onNavigate(target.id);
             }}
             theme={useDarkTextScheme ? 'dark' : 'light'}
-            color={useDarkTextScheme ? '#E5383B' : '#23272B'}
+            color={useDarkTextScheme ? '#C92428' : '#23272B'}
             activeTextColor="#FFFFFF"
-            colors={useDarkTextScheme ? ['#E5383B', '#FFD9A0'] : ['#D7262E', '#23272B']}
+            colors={useDarkTextScheme ? ['#C92428', '#FFD9A0'] : ['#C92428', '#23272B']}
             size="sm"
             frame={true}
             particleCount={14}

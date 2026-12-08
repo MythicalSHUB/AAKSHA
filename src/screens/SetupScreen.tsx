@@ -438,7 +438,7 @@ export const SetupScreen: React.FC<SetupScreenProps> = ({
                           onClick={() => onChangePreferences({ language: lang.id })}
                           className={`min-h-[48px] rounded-xl border px-3 py-2.5 text-center text-sm font-semibold transition-colors ${
                             selected
-                              ? 'border-[#E5383B] bg-[#E5383B] text-white shadow-[0_10px_24px_-10px_rgba(229,56,59,0.75)]'
+                              ? 'border-[#C92428] bg-[#C92428] text-white shadow-[0_10px_24px_-10px_rgba(201,36,40,0.75)]'
                               : 'border-white/10 bg-[#0E1114]/70 text-[#EEF1F4] hover:border-white/28'
                           }`}
                         >

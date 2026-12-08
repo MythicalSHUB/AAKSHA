@@ -146,7 +146,7 @@ export const CompareScreen: React.FC<CompareScreenProps> = ({
                           onClick={onGoToStudio}
                           color="#FFD9A0"
                           speed="4.5s"
-                          innerClassName="min-h-[48px] bg-[#E5383B] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#D7262E]"
+                          innerClassName="min-h-[48px] bg-[#C92428] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#AE1E22]"
                         >
                           <Camera className="h-4 w-4" aria-hidden="true" />
                           <span>Open Studio to shoot</span>
@@ -163,7 +163,7 @@ export const CompareScreen: React.FC<CompareScreenProps> = ({
                       <div className="grid h-full w-full grid-cols-2 divide-x divide-white/8">
                         <div className="flex flex-col justify-between p-3 text-[11px] text-[#8E98A1]">
                           <span>Original</span>
-                          <span className="font-display text-lg font-bold tabular-nums text-white/45">
+                          <span className="font-display text-lg font-bold tabular-nums text-[#A8B2BC]">
                             6/10
                           </span>
                         </div>
@@ -441,7 +441,7 @@ export const CompareScreen: React.FC<CompareScreenProps> = ({
                       <button
                         type="button"
                         onClick={runCompare}
-                        className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#E5383B] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#D7262E]"
+                        className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#C92428] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#AE1E22]"
                       >
                         <RefreshCw className="h-4 w-4" aria-hidden="true" />
                         <span>Retry comparison</span>
@@ -479,7 +479,7 @@ export const CompareScreen: React.FC<CompareScreenProps> = ({
                             /10
                           </span>
                           <ArrowRight className="h-4 w-4 text-[#FFD9A0]" aria-hidden="true" />
-                          <span className="text-[#E5383B]">
+                          <span className="text-[#FF6B6E]">
                             <CountUp to={result.afterScore} delay={0.12} />
                             /10
                           </span>
@@ -561,7 +561,7 @@ export const CompareScreen: React.FC<CompareScreenProps> = ({
                         <button
                           type="button"
                           onClick={onGoToStudio}
-                          className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#E5383B] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_12px_28px_-10px_rgba(229,56,59,0.7)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#D7262E]"
+                          className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#C92428] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_12px_28px_-10px_rgba(201,36,40,0.7)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#AE1E22]"
                         >
                           <Camera className="h-4 w-4" aria-hidden="true" />
                           <span>Shoot another retake</span>

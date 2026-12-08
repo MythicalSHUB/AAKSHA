@@ -34,14 +34,17 @@ export default defineConfig(() => {
       },
     },
     build: {
+      chunkSizeWarningLimit: 700,
       rollupOptions: {
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return;
-            if (id.includes('three') || id.includes('@react-three')) return 'three-vendor';
+            if (id.includes('/three/')) return 'three-core';
+            if (id.includes('@react-three') || id.includes('react-reconciler')) return 'r3f-vendor';
             if (id.includes('gsap')) return 'gsap-vendor';
             if (id.includes('motion') || id.includes('framer-motion')) return 'motion-vendor';
             if (id.includes('lucide-react')) return 'lucide-vendor';
+            if (id.includes('/ogl/')) return 'ogl-vendor';
           },
         },
       },

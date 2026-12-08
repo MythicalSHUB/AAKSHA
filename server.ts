@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import express, { NextFunction, Request, Response } from 'express';
+import express, { Express, NextFunction, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -8,9 +8,19 @@ import { handleCoachApiRequest } from './server/coachHandlers.ts';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-async function startServer() {
+/**
+ * Resolves the client IP safely for rate limiting.
+ * Express only honors X-Forwarded-For when TRUST_PROXY=1 is explicitly enabled by the hosting
+ * proxy; otherwise raw client-supplied X-Forwarded-For headers are ignored and cannot spoof IP.
+ */
+export function resolveClientIp(req: Request): string {
+  return req.ip || req.socket?.remoteAddress || 'local';
+}
+
+export function createApiApp(): Express {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
   app.use(express.json({ limit: '12mb' }));
 
   // Baseline security headers on every response (preserving iframe preview & same-origin camera)
@@ -36,11 +46,7 @@ async function startServer() {
 
   app.all('/api/*', async (req: Request, res: Response) => {
     try {
-      const forwarded = req.headers['x-forwarded-for'];
-      const clientIp =
-        (typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined) ||
-        req.ip ||
-        'local';
+      const clientIp = resolveClientIp(req);
       const result = await handleCoachApiRequest(req.method, req.path, req.body, clientIp);
       res.setHeader('Cache-Control', 'no-store');
       if (result.headers) {
@@ -54,6 +60,12 @@ async function startServer() {
       res.status(500).json({ error: 'Unexpected coaching server error. Please retry.' });
     }
   });
+
+  return app;
+}
+
+async function startServer() {
+  const app = createApiApp();
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -81,7 +93,12 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start AAKSHA server:', err);
-  process.exit(1);
-});
+const isEntryPoint =
+  process.argv[1] !== undefined && path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isEntryPoint) {
+  startServer().catch((err) => {
+    console.error('Failed to start AAKSHA server:', err);
+    process.exit(1);
+  });
+}

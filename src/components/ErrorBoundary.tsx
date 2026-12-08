@@ -49,7 +49,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
             <button
               type="button"
               onClick={this.handleReset}
-              className="min-h-[44px] rounded-lg bg-[#E5383B] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#c82d30]"
+              className="min-h-[44px] rounded-lg bg-[#C92428] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#AE1E22]"
             >
               Try again
             </button>

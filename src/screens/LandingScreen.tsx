@@ -821,7 +821,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
                         <span className="pointer-events-none absolute left-3 top-3 rounded bg-[#0E1114]/84 px-2.5 py-1 text-[11px] font-semibold text-[#EEF1F4] backdrop-blur-sm">
                           Before · Backlit
                         </span>
-                        <span className="pointer-events-none absolute right-3 top-3 rounded bg-[#E5383B] px-2.5 py-1 text-[11px] font-semibold text-white">
+                        <span className="pointer-events-none absolute right-3 top-3 rounded bg-[#C92428] px-2.5 py-1 text-[11px] font-semibold text-white">
                           After · Side-lit
                         </span>
                       </>
@@ -929,7 +929,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
                                   ? 'font-semibold text-[#FFD9A0]'
                                   : isPast
                                     ? 'text-[#EEF1F4]/60'
-                                    : 'text-[#6F7982]'
+                                    : 'text-[#96A0AA]'
                               }`}
                             >
                               0{idx + 1}
@@ -947,7 +947,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
 
                           <span
                             className={`shrink-0 font-mono text-[11px] tabular-nums ${
-                              isActive ? 'text-[#EEF1F4]' : 'text-[#6F7982]'
+                              isActive ? 'text-[#EEF1F4]' : 'text-[#96A0AA]'
                             }`}
                           >
                             {isActive ? stage.label : stage.metricAfter}
@@ -963,7 +963,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
                               </span>
                               <span className="font-mono text-[11px] tabular-nums text-[#8E98A1]">
                                 {stage.metricBefore}{' '}
-                                <span className="mx-1 text-[#E5383B]">→</span>
+                                <span className="mx-1 text-[#FF6B6E]">→</span>
                                 <span className="font-semibold text-[#EEF1F4]">
                                   {stage.metricAfter}
                                 </span>
@@ -981,13 +981,13 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
                   <button
                     type="button"
                     onClick={onOpenCamera}
-                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#E5383B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#CF2D30]"
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#C92428] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#AE1E22]"
                   >
                     <Camera className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Try this on your own shot</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
-                  <span className="text-xs text-[#6F7982]">
+                  <span className="text-xs text-[#96A0AA]">
                     Keep scrolling to step through all 5 fixes
                   </span>
                 </div>
@@ -1390,7 +1390,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
                 <button
                   type="button"
                   onClick={onOpenCamera}
-                  className="inline-flex min-h-[52px] items-center gap-2.5 rounded-md bg-[#E5383B] px-7 py-3 text-base font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#cf2c30] hover:shadow-[0_14px_34px_-10px_rgba(229,56,59,0.75)]"
+                  className="inline-flex min-h-[52px] items-center gap-2.5 rounded-md bg-[#C92428] px-7 py-3 text-base font-semibold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#AE1E22] hover:shadow-[0_14px_34px_-10px_rgba(201,36,40,0.75)]"
                 >
                   <Camera className="h-5 w-5" aria-hidden="true" />
                   <span>Open camera</span>
@@ -1452,7 +1452,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
             </div>
           )}
 
-          <p className="mt-14 text-xs text-[#707A85]">
+          <p className="mt-14 text-xs text-[#96A0AA]">
             AAKSHA · Personal photography coach
           </p>
         </div>

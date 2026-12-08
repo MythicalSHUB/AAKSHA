@@ -36,8 +36,8 @@ Built for **PS 1 (PROMPTWARS × HACKAEGIS)**, AAKSHA goes far beyond a basic cha
 
 - **Server-Side API Key Isolation**: `GEMINI_API_KEY` is read strictly from `process.env` inside Node/Netlify Functions and never exposed to client bundles or error messages.
 - **Hardened HTTP Headers**: `Content-Security-Policy`, `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Cache-Control: no-store` on API responses, and `Permissions-Policy: camera=(self), microphone=(), geolocation=()`.
-- **Input Validation & Rate Limiting**: Strict image MIME allowlist (`JPEG`, `PNG`, `WebP`, `HEIC`, `HEIF`), base64 format checks, payload byte caps (`5.5 MB` Netlify / `12 MB` Express), preference/prompt length bounds, and per-IP sliding-window rate limiting with `Retry-After`.
-- **WCAG Accessibility**: Skip-to-main-content link, semantic landmarks (`header`, `nav`, `main`), keyboard-accessible modal focus management & Escape close, `aria-live="polite"` route/status announcements, `44px+` touch targets, and full `prefers-reduced-motion` support.
+- **Input Validation, Full-Image Hashing & Non-Spoofable Rate Limiting**: Strict image MIME allowlist (`JPEG`, `PNG`, `WebP`, `HEIC`, `HEIF`), base64 checks, full-payload SHA-256 deduplication keys (with 5-minute volatile TTL and epoch invalidation on *Clear session*), payload byte caps (`5.5 MB` Netlify / `12 MB` Express), and per-IP sliding-window rate limiting that ignores client-spoofed `X-Forwarded-For` headers unless `TRUST_PROXY=1` is explicitly enabled.
+- **WCAG AA Accessibility**: Skip-to-main-content link, semantic landmarks (`header`, `nav`, `main`), keyboard Tab/Shift+Tab focus-trapped modal with Escape close & focus restoration, `aria-live="polite"` route/status announcements, WCAG AA contrast ratios (`>= 4.5:1`), `44px+` touch targets, and full `prefers-reduced-motion` support.
 
 ---
 

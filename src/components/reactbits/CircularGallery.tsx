@@ -173,7 +173,7 @@ export const CircularGallery: React.FC<CircularGalleryProps> = ({
                         <span className="block text-xs text-[#96A0AA]">{item.subtitle}</span>
                       )}
                     </div>
-                    <span className="text-xs font-semibold text-[#E5383B]">Open</span>
+                    <span className="text-xs font-semibold text-[#FF6B6E]">Open</span>
                   </div>
                 </div>
               </GlareHover>

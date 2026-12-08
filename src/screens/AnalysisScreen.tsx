@@ -181,7 +181,7 @@ export const AnalysisScreen: React.FC<AnalysisScreenProps> = ({
                       onClick={onGoToStudio}
                       color="#FFD9A0"
                       speed="4.5s"
-                      innerClassName="min-h-[48px] bg-[#E5383B] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#D7262E]"
+                      innerClassName="min-h-[48px] bg-[#C92428] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#AE1E22]"
                     >
                       <Camera className="h-4 w-4" aria-hidden="true" />
                       <span>Open camera</span>
@@ -253,7 +253,7 @@ export const AnalysisScreen: React.FC<AnalysisScreenProps> = ({
             <ScrollVelocity
               texts={['Light direction · Suggested crop · Horizon level · Natural pose ·']}
               velocity={34}
-              className="font-display text-2xl font-bold tracking-[-0.02em] text-white/20 sm:text-3xl"
+              className="font-display text-2xl font-bold tracking-[-0.02em] text-white/25 sm:text-3xl"
             />
           </div>
         </div>
@@ -436,7 +436,7 @@ export const AnalysisScreen: React.FC<AnalysisScreenProps> = ({
                         <button
                           type="button"
                           onClick={handleRetake}
-                          className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#E5383B] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_12px_28px_-10px_rgba(229,56,59,0.75)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#D7262E] sm:w-auto"
+                          className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#C92428] px-5 py-2.5 text-sm font-semibold text-white shadow-[0_12px_28px_-10px_rgba(201,36,40,0.75)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#AE1E22] sm:w-auto"
                         >
                           <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
                           <span>Retake with tips</span>
@@ -661,7 +661,7 @@ export const AnalysisScreen: React.FC<AnalysisScreenProps> = ({
                       <button
                         type="button"
                         onClick={() => onRetryAnalysis(activePhoto)}
-                        className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#E5383B] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#D7262E]"
+                        className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#C92428] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#AE1E22]"
                       >
                         <RefreshCw className="h-4 w-4" aria-hidden="true" />
                         <span>Retry analysis</span>
@@ -807,7 +807,7 @@ export const AnalysisScreen: React.FC<AnalysisScreenProps> = ({
                         onClick={() => toggleHighlight('lighting')}
                         className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-all duration-150 ${
                           highlight === 'lighting'
-                            ? 'bg-[#E5383B] text-white'
+                            ? 'bg-[#C92428] text-white'
                             : 'border border-white/12 bg-white/[0.04] text-[#EEF1F4] hover:border-white/30 hover:bg-white/[0.1]'
                         }`}
                       >
@@ -833,7 +833,7 @@ export const AnalysisScreen: React.FC<AnalysisScreenProps> = ({
                               className="flex items-start gap-2.5"
                             >
                               <CheckCircle2
-                                className="mt-0.5 h-4 w-4 shrink-0 text-[#E5383B]"
+                                className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6B6E]"
                                 aria-hidden="true"
                               />
                               <span>{fix}</span>
@@ -881,7 +881,7 @@ export const AnalysisScreen: React.FC<AnalysisScreenProps> = ({
                         onClick={() => toggleHighlight('composition')}
                         className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-all duration-150 ${
                           highlight === 'composition'
-                            ? 'bg-[#E5383B] text-white'
+                            ? 'bg-[#C92428] text-white'
                             : 'border border-white/12 bg-white/[0.04] text-[#EEF1F4] hover:border-white/30 hover:bg-white/[0.1]'
                         }`}
                       >
@@ -907,7 +907,7 @@ export const AnalysisScreen: React.FC<AnalysisScreenProps> = ({
                               className="flex items-start gap-2.5"
                             >
                               <CheckCircle2
-                                className="mt-0.5 h-4 w-4 shrink-0 text-[#E5383B]"
+                                className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6B6E]"
                                 aria-hidden="true"
                               />
                               <span>{fix}</span>
@@ -951,7 +951,7 @@ export const AnalysisScreen: React.FC<AnalysisScreenProps> = ({
                         onClick={() => toggleHighlight('camera')}
                         className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-all duration-150 ${
                           highlight === 'camera'
-                            ? 'bg-[#E5383B] text-white'
+                            ? 'bg-[#C92428] text-white'
                             : 'border border-white/12 bg-white/[0.04] text-[#EEF1F4] hover:border-white/30 hover:bg-white/[0.1]'
                         }`}
                       >
@@ -967,7 +967,7 @@ export const AnalysisScreen: React.FC<AnalysisScreenProps> = ({
                           className="flex items-start gap-2.5"
                         >
                           <CheckCircle2
-                            className="mt-0.5 h-4 w-4 shrink-0 text-[#E5383B]"
+                            className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6B6E]"
                             aria-hidden="true"
                           />
                           <span>{analysis.camera.moveInstruction}</span>
@@ -980,7 +980,7 @@ export const AnalysisScreen: React.FC<AnalysisScreenProps> = ({
                           className="flex items-start gap-2.5"
                         >
                           <CheckCircle2
-                            className="mt-0.5 h-4 w-4 shrink-0 text-[#E5383B]"
+                            className="mt-0.5 h-4 w-4 shrink-0 text-[#FF6B6E]"
                             aria-hidden="true"
                           />
                           <span>{analysis.camera.distanceAdvice}</span>
@@ -1022,7 +1022,7 @@ export const AnalysisScreen: React.FC<AnalysisScreenProps> = ({
                           onClick={() => toggleHighlight('pose')}
                           className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-all duration-150 ${
                             highlight === 'pose'
-                              ? 'bg-[#E5383B] text-white'
+                              ? 'bg-[#C92428] text-white'
                               : 'border border-white/12 bg-white/[0.04] text-[#EEF1F4] hover:border-white/30 hover:bg-white/[0.1]'
                           }`}
                         >
@@ -1127,7 +1127,7 @@ export const AnalysisScreen: React.FC<AnalysisScreenProps> = ({
                         <button
                           type="submit"
                           disabled={followUpBusy || !questionInput.trim()}
-                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg bg-[#EEF1F4] px-4 py-2 text-sm font-semibold text-[#0E1114] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-white/40"
+                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg bg-[#EEF1F4] px-4 py-2 text-sm font-semibold text-[#0E1114] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-[#9AA4AE]"
                         >
                           <Send className="h-4 w-4" aria-hidden="true" />
                           <span>{followUpBusy ? '…' : 'Ask'}</span>

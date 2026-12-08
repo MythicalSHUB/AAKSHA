@@ -155,7 +155,7 @@ export const PracticeScreen: React.FC<PracticeScreenProps> = ({
                   color="#FFD9A0"
                   speed="4.5s"
                   className="w-full sm:w-auto"
-                  innerClassName="min-h-[48px] w-full bg-[#E5383B] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#D7262E] disabled:opacity-55"
+                  innerClassName="min-h-[48px] w-full bg-[#C92428] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#AE1E22] disabled:opacity-55"
                 >
                   <RefreshCw
                     className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`}
@@ -332,7 +332,7 @@ export const PracticeScreen: React.FC<PracticeScreenProps> = ({
                               transition={{ duration: 0.15 }}
                               className="flex items-start gap-2.5"
                             >
-                              <span className="font-semibold tabular-nums text-[#E5383B]">
+                              <span className="font-semibold tabular-nums text-[#FF6B6E]">
                                 {sIdx + 1}.
                               </span>
                               <span>{step}</span>
@@ -345,7 +345,7 @@ export const PracticeScreen: React.FC<PracticeScreenProps> = ({
                         <button
                           type="button"
                           onClick={() => onStartDrillInStudio(challenge)}
-                          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#E5383B] px-3.5 py-2 text-xs font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#D7262E]"
+                          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#C92428] px-3.5 py-2 text-xs font-semibold text-white transition-all duration-150 hover:-translate-y-0.5 hover:bg-[#AE1E22]"
                         >
                           <Camera className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           <span>Practice in Studio</span>

@@ -453,7 +453,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
           <span
             className={`text-xs font-medium tabular-nums ${
               meters?.exposureState === 'too-bright'
-                ? 'text-[#E5383B]'
+                ? 'text-[#FF6B6E]'
                 : meters?.exposureState === 'too-dark'
                   ? 'text-[#FFD9A0]'
                   : 'text-[#8E98A1]'
@@ -808,7 +808,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                         color="#FFD9A0"
                         speed="4.4s"
                         className="w-full sm:w-auto"
-                        innerClassName="min-h-[48px] w-full bg-[#E5383B] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#D7262E]"
+                        innerClassName="min-h-[48px] w-full bg-[#C92428] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#AE1E22]"
                       >
                         <Camera className="h-4 w-4" aria-hidden="true" />
                         <span>Agree & open camera</span>
@@ -879,7 +879,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#E5383B] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#D7262E] sm:w-auto"
+                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#C92428] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#AE1E22] sm:w-auto"
                     >
                       <Upload className="h-4 w-4" aria-hidden="true" />
                       <span>Upload photo</span>

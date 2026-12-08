@@ -113,7 +113,7 @@ export const LightMeterDemo: React.FC = () => {
         </div>
         <span
           className={`font-mono text-xs font-semibold ${
-            balanced ? 'text-[#FFD9A0]' : 'text-[#E5383B]'
+            balanced ? 'text-[#FFD9A0]' : 'text-[#FF6B6E]'
           }`}
         >
           {balanced ? '0.0 EV' : '-1.8 EV'}
@@ -309,7 +309,7 @@ export const RetakeCompareDemo: React.FC = () => {
       <span className="pointer-events-none absolute left-3 top-3 rounded bg-[#0E1114]/82 px-2.5 py-1 text-xs font-medium text-[#EEF1F4]">
         First shot
       </span>
-      <span className="pointer-events-none absolute right-3 top-3 rounded bg-[#E5383B] px-2.5 py-1 text-xs font-medium text-white">
+      <span className="pointer-events-none absolute right-3 top-3 rounded bg-[#C92428] px-2.5 py-1 text-xs font-medium text-white">
         Retake
       </span>
     </div>
@@ -342,15 +342,15 @@ export const PracticeCardDemo: React.FC<PracticeCardDemoProps> = ({ onTryPractic
 
         <ol className="mt-4 space-y-2 text-sm text-[#C3CCD5]">
           <li className="flex gap-2.5">
-            <span className="font-mono text-xs text-[#E5383B]">01</span>
+            <span className="font-mono text-xs text-[#FF6B6E]">01</span>
             <span>Place your subject 1 meter from the glass, facing 45° toward the light.</span>
           </li>
           <li className="flex gap-2.5">
-            <span className="font-mono text-xs text-[#E5383B]">02</span>
+            <span className="font-mono text-xs text-[#FF6B6E]">02</span>
             <span>Step slightly into the shadow side so one cheek carries soft falloff.</span>
           </li>
           <li className="flex gap-2.5">
-            <span className="font-mono text-xs text-[#E5383B]">03</span>
+            <span className="font-mono text-xs text-[#FF6B6E]">03</span>
             <span>Take two frames and compare catchlights in the eyes.</span>
           </li>
         </ol>

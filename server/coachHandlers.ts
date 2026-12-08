@@ -57,9 +57,15 @@ export function resetRateLimitState(): void {
   clientRequestLog.clear();
 }
 
-// Ephemeral in-memory response cache (max 60 entries, never written to disk, cleared on Clear session)
-const analysisCache = new Map<string, any>();
+// Ephemeral in-memory text response cache (max 60 entries, 5-min TTL, never stores raw images or writes to disk)
+const CACHE_TTL_MS = 5 * 60_000;
+interface CacheEntry {
+  value: any;
+  expiresAt: number;
+}
+const analysisCache = new Map<string, CacheEntry>();
 const inFlightCache = new Map<string, Promise<any>>();
+let cacheEpoch = 0;
 
 // Per-model rate-limit cooldown timestamps (ms) so a 429'd model is skipped until cooled down
 const modelCooldownUntil = new Map<string, number>();
@@ -68,47 +74,92 @@ let activePriorityRequests = 0;
 let lastOutboundCallAt = 0;
 let lastLiveTipAt = 0;
 
+interface AiClientLike {
+  models: {
+    generateContent: (params: any) => Promise<{ text?: string }>;
+  };
+}
+
+let customAiClientFactory: (() => AiClientLike) | null = null;
+
+export function setAiClientFactoryForTests(factory: (() => AiClientLike) | null): void {
+  customAiClientFactory = factory;
+}
+
+export function clearCoachRuntimeState(): void {
+  cacheEpoch += 1;
+  analysisCache.clear();
+  inFlightCache.clear();
+  modelCooldownUntil.clear();
+  lastOutboundCallAt = 0;
+  lastLiveTipAt = 0;
+}
+
+function cacheGet(key: string): any | undefined {
+  const entry = analysisCache.get(key);
+  if (!entry) return undefined;
+  if (Date.now() > entry.expiresAt) {
+    analysisCache.delete(key);
+    return undefined;
+  }
+  return entry.value;
+}
+
 function cacheSet(key: string, value: any) {
+  const now = Date.now();
+  for (const [k, entry] of analysisCache.entries()) {
+    if (now > entry.expiresAt) analysisCache.delete(k);
+  }
   if (analysisCache.size >= 60) {
     const firstKey = analysisCache.keys().next().value;
     if (firstKey) analysisCache.delete(firstKey);
   }
-  analysisCache.set(key, value);
+  analysisCache.set(key, { value, expiresAt: now + CACHE_TTL_MS });
 }
 
-function makeCacheKey(prefix: string, ...parts: unknown[]): string {
-  const hash = crypto.createHash('sha1').update(prefix);
+export function makeCacheKey(prefix: string, ...parts: unknown[]): string {
+  const hash = crypto.createHash('sha256').update(prefix);
   for (const part of parts) {
     if (typeof part === 'string') {
-      hash.update('|' + part.length + ':' + part.slice(0, 4096) + ':' + part.slice(-512));
+      hash.update('\0s:' + part.length + ':' + part);
     } else {
-      hash.update('|' + JSON.stringify(part ?? null));
+      hash.update('\0j:' + JSON.stringify(part ?? null));
     }
   }
   return hash.digest('hex');
 }
 
 async function runDeduplicated<T>(key: string, work: () => Promise<T>): Promise<T> {
-  if (analysisCache.has(key)) {
-    return analysisCache.get(key) as T;
+  const cached = cacheGet(key);
+  if (cached !== undefined) {
+    return cached as T;
   }
   const existing = inFlightCache.get(key);
   if (existing) {
     return existing as Promise<T>;
   }
+  const startEpoch = cacheEpoch;
   const promise = work()
     .then((result) => {
-      cacheSet(key, result);
+      // Only cache if Clear Session was not triggered while this request was in flight
+      if (cacheEpoch === startEpoch) {
+        cacheSet(key, result);
+      }
       return result;
     })
     .finally(() => {
-      inFlightCache.delete(key);
+      if (inFlightCache.get(key) === promise) {
+        inFlightCache.delete(key);
+      }
     });
   inFlightCache.set(key, promise);
   return promise;
 }
 
-function getAiClient() {
+function getAiClient(): AiClientLike {
+  if (customAiClientFactory) {
+    return customAiClientFactory();
+  }
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not configured in the server environment.');
@@ -667,7 +718,9 @@ export async function handleCoachApiRequest(
     if (normalizedMethod !== 'POST') {
       return { status: 405, body: { error: 'Method not allowed.' } };
     }
+    cacheEpoch += 1;
     analysisCache.clear();
+    inFlightCache.clear();
     return { status: 200, body: { ok: true } };
   }
 
