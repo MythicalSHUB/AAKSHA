@@ -1,0 +1,6 @@
+{
+  "name": "AAKSHA — Personal Photography Coach",
+  "description": "Real-time photography coaching on a daylight light table with red grease-pencil marks for lighting, framing, camera angle, and pose.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

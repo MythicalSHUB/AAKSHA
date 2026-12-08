@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --color-lightbox: #E9EEF2;
+    --color-paper: #F5F8FA;
+    --color-graphite: #1C2126;
+    --color-graphite-elevated: #262C33;
+    --color-ink: #23272B;
+    --color-mount: #8E98A1;
+    --color-mount-text: #505A63;
+    --color-grease: #D7262E;
+    --color-amber: #E3A43A;
+
+    --font-display: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
+    --font-body: "Instrument Sans", system-ui, -apple-system, sans-serif;
+    --font-hand: "Kalam", cursive;
+  }
+
+  html {
+    font-family: var(--font-body);
+    background-color: var(--color-lightbox);
+    color: var(--color-ink);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-hand {
+    font-family: var(--font-hand);
+  }
+
+  *:focus-visible {
+    outline: 2px solid #D7262E;
+    outline-offset: 2px;
+  }
+}
+
+/* Custom utility for subtle grease-pencil SVG stroke drawing */
+@keyframes grease-draw {
+  from {
+    stroke-dashoffset: var(--stroke-len, 600);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-grease-draw {
+  stroke-dasharray: var(--stroke-len, 600);
+  stroke-dashoffset: var(--stroke-len, 600);
+  animation: grease-draw 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes shiny-sweep {
+  0% {
+    background-position: 120% 0;
+  }
+  100% {
+    background-position: -120% 0;
+  }
+}
+
+.shiny-text-sweep {
+  background-image: linear-gradient(
+    110deg,
+    #505A63 35%,
+    #23272B 48%,
+    #D7262E 52%,
+    #505A63 65%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shiny-sweep 2.4s linear infinite;
+}
+
+.shiny-text-sweep-dark {
+  background-image: linear-gradient(
+    110deg,
+    #8E98A1 35%,
+    #F5F8FA 48%,
+    #E3A43A 52%,
+    #8E98A1 65%
+  );
+  background-size: 240% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shiny-sweep 2.4s linear infinite;
+}
+
+/* Hide scrollbars cleanly for mobile segmented controls */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Respect prefers-reduced-motion globally */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-grease-draw {
+    stroke-dashoffset: 0 !important;
+  }
+
+  .shiny-text-sweep,
+  .shiny-text-sweep-dark {
+    animation: none !important;
+    background-image: none !important;
+    color: var(--color-ink) !important;
+  }
+}

@@ -1,0 +1,283 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import TopBar from './components/TopBar';
+import PrivacyModal from './components/PrivacyModal';
+import LandingScreen from './screens/LandingScreen';
+import SetupScreen from './screens/SetupScreen';
+import StudioScreen from './screens/StudioScreen';
+import AnalysisScreen from './screens/AnalysisScreen';
+import CompareScreen from './screens/CompareScreen';
+import PracticeScreen from './screens/PracticeScreen';
+import { analyzePhoto, askFollowUpQuestion } from './lib/gemini';
+import { imageUrlToDataUrl, type SamplePhotoAsset } from './lib/samples';
+import {
+  DEFAULT_PREFERENCES,
+  type AppScreen,
+  type PracticeChallenge,
+  type SessionPhoto,
+  type ShootingMode,
+  type UserPreferences,
+} from './types';
+
+const PREFS_STORAGE_KEY = 'aaksha_prefs_v1';
+
+function loadStoredPreferences(): UserPreferences {
+  if (typeof window === 'undefined') return DEFAULT_PREFERENCES;
+  try {
+    const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return DEFAULT_PREFERENCES;
+    const parsed = JSON.parse(raw);
+    return { ...DEFAULT_PREFERENCES, ...parsed };
+  } catch {
+    return DEFAULT_PREFERENCES;
+  }
+}
+
+export default function App() {
+  const [preferences, setPreferences] = useState<UserPreferences>(loadStoredPreferences);
+  const [currentScreen, setCurrentScreen] = useState<AppScreen>('landing');
+  const [photos, setPhotos] = useState<SessionPhoto[]>([]);
+  const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
+  const [analyzingId, setAnalyzingId] = useState<string | null>(null);
+  const [analysisError, setAnalysisError] = useState<string>('');
+  const [pinnedTips, setPinnedTips] = useState<string[]>([]);
+  const [practiceChallenges, setPracticeChallenges] = useState<PracticeChallenge[]>([]);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [liveCoachActive, setLiveCoachActive] = useState(false);
+
+  const analyzeAbortRef = useRef<AbortController | null>(null);
+
+  // Persist user preferences in localStorage only (never photos)
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(preferences));
+    } catch {
+      // Ignore storage quota / private mode restrictions
+    }
+  }, [preferences]);
+
+  const updatePreferences = useCallback((patch: Partial<UserPreferences>) => {
+    setPreferences((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const runAnalysisForPhoto = useCallback(
+    async (photo: SessionPhoto, prefsSnapshot: UserPreferences) => {
+      analyzeAbortRef.current?.abort();
+      const controller = new AbortController();
+      analyzeAbortRef.current = controller;
+
+      setAnalyzingId(photo.id);
+      setAnalysisError('');
+
+      try {
+        const result = await analyzePhoto(photo.dataUrl, prefsSnapshot, controller.signal);
+        if (controller.signal.aborted) return;
+        setPhotos((prev) =>
+          prev.map((item) => (item.id === photo.id ? { ...item, analysis: result } : item))
+        );
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+        setAnalysisError(err?.message || 'Could not analyze this photograph. Please retry.');
+      } finally {
+        if (!controller.signal.aborted) {
+          setAnalyzingId((curr) => (curr === photo.id ? null : curr));
+        }
+      }
+    },
+    []
+  );
+
+  const handleCapturePhoto = useCallback(
+    (dataUrl: string, label: string, modeOverride?: ShootingMode) => {
+      const effectiveMode = modeOverride || preferences.shootingMode;
+      const nextPrefs = modeOverride ? { ...preferences, shootingMode: modeOverride } : preferences;
+      if (modeOverride) {
+        setPreferences(nextPrefs);
+      }
+
+      const newPhoto: SessionPhoto = {
+        id: `photo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        dataUrl,
+        mimeType: 'image/jpeg',
+        label,
+        mode: effectiveMode,
+        createdAt: Date.now(),
+        followUps: [],
+      };
+
+      setPhotos((prev) => [...prev, newPhoto]);
+      setActivePhotoId(newPhoto.id);
+      setCurrentScreen('analysis');
+      runAnalysisForPhoto(newPhoto, nextPrefs);
+    },
+    [preferences, runAnalysisForPhoto]
+  );
+
+  const handleSelectSample = useCallback(
+    async (sample: SamplePhotoAsset) => {
+      try {
+        const dataUrl = await imageUrlToDataUrl(sample.url, 1280);
+        handleCapturePhoto(dataUrl, sample.title, sample.mode);
+      } catch (err: any) {
+        setAnalysisError(err?.message || 'Could not load the sample image.');
+        setCurrentScreen('analysis');
+      }
+    },
+    [handleCapturePhoto]
+  );
+
+  const handleAskFollowUp = useCallback(
+    async (photo: SessionPhoto, question: string) => {
+      setPhotos((prev) =>
+        prev.map((item) =>
+          item.id === photo.id
+            ? { ...item, followUps: [...item.followUps, { role: 'user', text: question }] }
+            : item
+        )
+      );
+
+      const answer = await askFollowUpQuestion(
+        photo.dataUrl,
+        question,
+        photo.analysis,
+        photo.followUps,
+        preferences
+      );
+
+      setPhotos((prev) =>
+        prev.map((item) =>
+          item.id === photo.id
+            ? { ...item, followUps: [...item.followUps, { role: 'coach', text: answer }] }
+            : item
+        )
+      );
+    },
+    [preferences]
+  );
+
+  const handleClearSession = useCallback(() => {
+    analyzeAbortRef.current?.abort();
+    setPhotos([]);
+    setActivePhotoId(null);
+    setAnalyzingId(null);
+    setAnalysisError('');
+    setPinnedTips([]);
+    setPracticeChallenges([]);
+    setPreferences(DEFAULT_PREFERENCES);
+    try {
+      window.localStorage.removeItem(PREFS_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setCurrentScreen('landing');
+  }, []);
+
+  const handleOpenCameraFlow = useCallback(() => {
+    if (!preferences.setupCompleted || !preferences.consentGiven) {
+      setCurrentScreen('setup');
+    } else {
+      setCurrentScreen('studio');
+    }
+  }, [preferences.consentGiven, preferences.setupCompleted]);
+
+  const activePhoto = photos.find((p) => p.id === activePhotoId) || photos[photos.length - 1] || null;
+  const isDarkTopBar = currentScreen === 'studio';
+
+  return (
+    <div className="min-h-screen bg-[#E9EEF2] text-[#23272B]">
+      <TopBar
+        currentScreen={currentScreen}
+        onNavigate={setCurrentScreen}
+        onOpenPrivacy={() => setPrivacyOpen(true)}
+        darkSurface={isDarkTopBar}
+        hasAnalysis={Boolean(activePhoto?.analysis)}
+        canCompare={photos.length >= 2}
+      />
+
+      {currentScreen === 'landing' && (
+        <LandingScreen
+          setupCompleted={preferences.setupCompleted}
+          onOpenCamera={handleOpenCameraFlow}
+          onSelectSample={handleSelectSample}
+          onOpenSetup={() => setCurrentScreen('setup')}
+        />
+      )}
+
+      {currentScreen === 'setup' && (
+        <SetupScreen
+          preferences={preferences}
+          onChangePreferences={updatePreferences}
+          onComplete={() => {
+            updatePreferences({ setupCompleted: true });
+            setCurrentScreen('studio');
+          }}
+        />
+      )}
+
+      {currentScreen === 'studio' && (
+        <StudioScreen
+          preferences={preferences}
+          onChangePreferences={updatePreferences}
+          onCapturePhoto={handleCapturePhoto}
+          onSelectSample={handleSelectSample}
+          pinnedTips={pinnedTips}
+          onClearPinnedTips={() => setPinnedTips([])}
+          onCameraActiveChange={setCameraActive}
+          onLiveCoachActiveChange={setLiveCoachActive}
+        />
+      )}
+
+      {currentScreen === 'analysis' && (
+        <AnalysisScreen
+          photos={photos}
+          activePhoto={activePhoto}
+          isAnalyzing={Boolean(activePhoto && analyzingId === activePhoto.id)}
+          analysisError={analysisError}
+          onSelectPhoto={(id) => {
+            setActivePhotoId(id);
+            setAnalysisError('');
+          }}
+          onRetryAnalysis={(photo) => runAnalysisForPhoto(photo, preferences)}
+          onRetakeWithTips={(tips) => {
+            setPinnedTips(tips);
+            setCurrentScreen('studio');
+          }}
+          onAskFollowUp={handleAskFollowUp}
+          onGoToStudio={handleOpenCameraFlow}
+          onGoToCompare={() => setCurrentScreen('compare')}
+          onSelectSample={handleSelectSample}
+        />
+      )}
+
+      {currentScreen === 'compare' && (
+        <CompareScreen
+          photos={photos}
+          preferences={preferences}
+          onGoToStudio={handleOpenCameraFlow}
+        />
+      )}
+
+      {currentScreen === 'practice' && (
+        <PracticeScreen
+          photos={photos}
+          preferences={preferences}
+          challenges={practiceChallenges}
+          onSetChallenges={setPracticeChallenges}
+          onStartDrillInStudio={(challenge) => {
+            setPinnedTips([challenge.title, challenge.steps[0]].filter(Boolean));
+            setCurrentScreen('studio');
+          }}
+        />
+      )}
+
+      <PrivacyModal
+        open={privacyOpen}
+        onClose={() => setPrivacyOpen(false)}
+        onClearSession={handleClearSession}
+        photoCount={photos.length}
+        cameraActive={cameraActive}
+        liveCoachActive={liveCoachActive}
+      />
+    </div>
+  );
+}
