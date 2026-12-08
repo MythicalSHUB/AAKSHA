@@ -2,12 +2,18 @@ import { handleCoachApiRequest } from '../../server/coachHandlers.ts';
 
 const MAX_BODY_BYTES = 5_500_000;
 
-function jsonResponse(status: number, body: Record<string, unknown>): Response {
+function jsonResponse(
+  status: number,
+  body: Record<string, unknown>,
+  extraHeaders?: Record<string, string>
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      ...(extraHeaders || {}),
     },
   });
 }
@@ -45,8 +51,12 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   try {
-    const result = await handleCoachApiRequest(method, url.pathname, parsedBody);
-    return jsonResponse(result.status, result.body);
+    const clientIp =
+      req.headers.get('x-nf-client-connection-ip') ||
+      req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      'netlify-client';
+    const result = await handleCoachApiRequest(method, url.pathname, parsedBody, clientIp);
+    return jsonResponse(result.status, result.body, result.headers);
   } catch {
     return jsonResponse(500, { error: 'Unexpected coaching server error. Please retry.' });
   }

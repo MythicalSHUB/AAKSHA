@@ -1,14 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import TopBar from './components/TopBar';
 import MobileBottomNav from './components/MobileBottomNav';
 import PrivacyModal from './components/PrivacyModal';
 import LandingScreen from './screens/LandingScreen';
-import SetupScreen from './screens/SetupScreen';
-import StudioScreen from './screens/StudioScreen';
-import AnalysisScreen from './screens/AnalysisScreen';
-import CompareScreen from './screens/CompareScreen';
-import PracticeScreen from './screens/PracticeScreen';
 import { analyzePhoto, askFollowUpQuestion, clearServerSessionCache } from './lib/gemini';
 import { imageUrlToDataUrl, type SamplePhotoAsset } from './lib/samples';
 import {
@@ -19,6 +14,21 @@ import {
   type ShootingMode,
   type UserPreferences,
 } from './types';
+
+const SetupScreen = lazy(() => import('./screens/SetupScreen'));
+const StudioScreen = lazy(() => import('./screens/StudioScreen'));
+const AnalysisScreen = lazy(() => import('./screens/AnalysisScreen'));
+const CompareScreen = lazy(() => import('./screens/CompareScreen'));
+const PracticeScreen = lazy(() => import('./screens/PracticeScreen'));
+
+const SCREEN_TITLES: Record<AppScreen, string> = {
+  landing: 'Home',
+  setup: 'Camera calibration setup',
+  studio: 'Live camera studio',
+  analysis: 'Photo analysis and markup',
+  compare: 'Before and after comparison',
+  practice: 'Guided practice drills',
+};
 
 const PREFS_STORAGE_KEY = 'aaksha_prefs_v1';
 
@@ -193,6 +203,17 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0E1114] text-[#EEF1F4] selection:bg-[#E5383B]/35 selection:text-white">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#E5383B] focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
+
+      <div role="status" aria-live="polite" className="sr-only">
+        {`AAKSHA: ${SCREEN_TITLES[currentScreen]}`}
+      </div>
+
       <TopBar
         currentScreen={currentScreen}
         onNavigate={setCurrentScreen}
@@ -203,96 +224,110 @@ export default function App() {
         canCompare={photos.length >= 2}
       />
 
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={currentScreen}
-          initial={isLanding ? false : { opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -8 }}
-          transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+      <div id="main-content" tabIndex={-1} className="outline-none">
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex min-h-[60vh] items-center justify-center bg-[#0E1114] px-6 text-sm text-[#9AA4AE]"
+            >
+              Loading workspace…
+            </div>
+          }
         >
-          {currentScreen === 'landing' && (
-            <LandingScreen
-              setupCompleted={preferences.setupCompleted}
-              onOpenCamera={handleOpenCameraFlow}
-              onSelectSample={handleSelectSample}
-              onOpenSetup={() => setCurrentScreen('setup')}
-              onSelectModeForSetup={(mode) => {
-                updatePreferences({ shootingMode: mode });
-                setCurrentScreen('setup');
-              }}
-              onOpenPractice={() => setCurrentScreen('practice')}
-            />
-          )}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={currentScreen}
+              initial={isLanding ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            >
+              {currentScreen === 'landing' && (
+                <LandingScreen
+                  setupCompleted={preferences.setupCompleted}
+                  onOpenCamera={handleOpenCameraFlow}
+                  onSelectSample={handleSelectSample}
+                  onOpenSetup={() => setCurrentScreen('setup')}
+                  onSelectModeForSetup={(mode) => {
+                    updatePreferences({ shootingMode: mode });
+                    setCurrentScreen('setup');
+                  }}
+                  onOpenPractice={() => setCurrentScreen('practice')}
+                />
+              )}
 
-          {currentScreen === 'setup' && (
-            <SetupScreen
-              preferences={preferences}
-              onChangePreferences={updatePreferences}
-              onComplete={() => {
-                updatePreferences({ setupCompleted: true });
-                setCurrentScreen('studio');
-              }}
-            />
-          )}
+              {currentScreen === 'setup' && (
+                <SetupScreen
+                  preferences={preferences}
+                  onChangePreferences={updatePreferences}
+                  onComplete={() => {
+                    updatePreferences({ setupCompleted: true });
+                    setCurrentScreen('studio');
+                  }}
+                />
+              )}
 
-          {currentScreen === 'studio' && (
-            <StudioScreen
-              preferences={preferences}
-              onChangePreferences={updatePreferences}
-              onCapturePhoto={handleCapturePhoto}
-              onSelectSample={handleSelectSample}
-              pinnedTips={pinnedTips}
-              onClearPinnedTips={() => setPinnedTips([])}
-              onCameraActiveChange={setCameraActive}
-              onLiveCoachActiveChange={setLiveCoachActive}
-            />
-          )}
+              {currentScreen === 'studio' && (
+                <StudioScreen
+                  preferences={preferences}
+                  onChangePreferences={updatePreferences}
+                  onCapturePhoto={handleCapturePhoto}
+                  onSelectSample={handleSelectSample}
+                  pinnedTips={pinnedTips}
+                  onClearPinnedTips={() => setPinnedTips([])}
+                  onCameraActiveChange={setCameraActive}
+                  onLiveCoachActiveChange={setLiveCoachActive}
+                />
+              )}
 
-          {currentScreen === 'analysis' && (
-            <AnalysisScreen
-              photos={photos}
-              activePhoto={activePhoto}
-              isAnalyzing={Boolean(activePhoto && analyzingId === activePhoto.id)}
-              analysisError={analysisError}
-              onSelectPhoto={(id) => {
-                setActivePhotoId(id);
-                setAnalysisError('');
-              }}
-              onRetryAnalysis={(photo) => runAnalysisForPhoto(photo, preferences)}
-              onRetakeWithTips={(tips) => {
-                setPinnedTips(tips);
-                setCurrentScreen('studio');
-              }}
-              onAskFollowUp={handleAskFollowUp}
-              onGoToStudio={handleOpenCameraFlow}
-              onGoToCompare={() => setCurrentScreen('compare')}
-              onSelectSample={handleSelectSample}
-            />
-          )}
+              {currentScreen === 'analysis' && (
+                <AnalysisScreen
+                  photos={photos}
+                  activePhoto={activePhoto}
+                  isAnalyzing={Boolean(activePhoto && analyzingId === activePhoto.id)}
+                  analysisError={analysisError}
+                  onSelectPhoto={(id) => {
+                    setActivePhotoId(id);
+                    setAnalysisError('');
+                  }}
+                  onRetryAnalysis={(photo) => runAnalysisForPhoto(photo, preferences)}
+                  onRetakeWithTips={(tips) => {
+                    setPinnedTips(tips);
+                    setCurrentScreen('studio');
+                  }}
+                  onAskFollowUp={handleAskFollowUp}
+                  onGoToStudio={handleOpenCameraFlow}
+                  onGoToCompare={() => setCurrentScreen('compare')}
+                  onSelectSample={handleSelectSample}
+                />
+              )}
 
-          {currentScreen === 'compare' && (
-            <CompareScreen
-              photos={photos}
-              preferences={preferences}
-              onGoToStudio={handleOpenCameraFlow}
-            />
-          )}
+              {currentScreen === 'compare' && (
+                <CompareScreen
+                  photos={photos}
+                  preferences={preferences}
+                  onGoToStudio={handleOpenCameraFlow}
+                />
+              )}
 
-          {currentScreen === 'practice' && (
-            <PracticeScreen
-              photos={photos}
-              preferences={preferences}
-              challenges={practiceChallenges}
-              onSetChallenges={setPracticeChallenges}
-              onStartDrillInStudio={(challenge) => {
-                setPinnedTips([challenge.title, challenge.steps[0]].filter(Boolean));
-                setCurrentScreen('studio');
-              }}
-            />
-          )}
-        </motion.div>
-      </AnimatePresence>
+              {currentScreen === 'practice' && (
+                <PracticeScreen
+                  photos={photos}
+                  preferences={preferences}
+                  challenges={practiceChallenges}
+                  onSetChallenges={setPracticeChallenges}
+                  onStartDrillInStudio={(challenge) => {
+                    setPinnedTips([challenge.title, challenge.steps[0]].filter(Boolean));
+                    setCurrentScreen('studio');
+                  }}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
+        </Suspense>
+      </div>
 
       <MobileBottomNav currentScreen={currentScreen} onNavigate={setCurrentScreen} />
 

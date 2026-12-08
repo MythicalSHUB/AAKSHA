@@ -687,10 +687,15 @@
     transition: none !important;
   }
 
-  .shiny-text-sweep,
-  .shiny-text-sweep-dark {
+  .shiny-text-sweep {
     animation: none !important;
     background-image: none !important;
     color: var(--color-ink) !important;
+  }
+
+  .shiny-text-sweep-dark {
+    animation: none !important;
+    background-image: none !important;
+    color: #EEF1F4 !important;
   }
 }

@@ -21,6 +21,40 @@ const MAX_TIP_CHARS = 300;
 export interface ApiHandlerResult {
   status: number;
   body: Record<string, unknown>;
+  headers?: Record<string, string>;
+}
+
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 45;
+const clientRequestLog = new Map<string, number[]>();
+
+export function checkClientRateLimit(
+  clientKey: string,
+  now = Date.now()
+): { allowed: boolean; retryAfterSec: number } {
+  const normalizedKey = (clientKey || 'anonymous').slice(0, 128);
+  const cutoff = now - RATE_LIMIT_WINDOW_MS;
+  const existing = clientRequestLog.get(normalizedKey) || [];
+  const recent = existing.filter((ts) => ts > cutoff);
+
+  if (recent.length >= RATE_LIMIT_MAX_REQUESTS) {
+    const oldest = recent[0] ?? now;
+    const retryAfterSec = Math.max(1, Math.ceil((oldest + RATE_LIMIT_WINDOW_MS - now) / 1000));
+    clientRequestLog.set(normalizedKey, recent);
+    return { allowed: false, retryAfterSec };
+  }
+
+  recent.push(now);
+  if (clientRequestLog.size > 500) {
+    const firstKey = clientRequestLog.keys().next().value;
+    if (firstKey) clientRequestLog.delete(firstKey);
+  }
+  clientRequestLog.set(normalizedKey, recent);
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+export function resetRateLimitState(): void {
+  clientRequestLog.clear();
 }
 
 // Ephemeral in-memory response cache (max 60 entries, never written to disk, cleared on Clear session)
@@ -103,7 +137,7 @@ function sanitizeShortString(value: unknown, fallback: string, maxLen = 40): str
   return trimmed.slice(0, maxLen);
 }
 
-function sanitizePreferences(raw: unknown): CoachPrefsPayload {
+export function sanitizePreferences(raw: unknown): CoachPrefsPayload {
   if (!raw || typeof raw !== 'object') return {};
   const obj = raw as Record<string, unknown>;
   return {
@@ -114,7 +148,7 @@ function sanitizePreferences(raw: unknown): CoachPrefsPayload {
   };
 }
 
-function buildSystemInstruction(prefs: CoachPrefsPayload): string {
+export function buildSystemInstruction(prefs: CoachPrefsPayload): string {
   const mode = prefs.shootingMode || 'Portrait';
   const skill = prefs.skillLevel || 'Beginner';
   const style = prefs.style || 'Natural';
@@ -272,7 +306,7 @@ function clampScore(val: unknown, fallback = 6): number {
   return Math.max(1, Math.min(10, n));
 }
 
-function validateAndNormalizeAnalysis(raw: unknown) {
+export function validateAndNormalizeAnalysis(raw: unknown) {
   if (!raw || typeof raw !== 'object') {
     throw new Error('Model returned non-object analysis payload.');
   }
@@ -374,7 +408,7 @@ class ClientValidationError extends Error {
   }
 }
 
-function extractBase64(dataUrlOrBase64: string): { mimeType: string; data: string } {
+export function extractBase64(dataUrlOrBase64: string): { mimeType: string; data: string } {
   if (typeof dataUrlOrBase64 !== 'string' || !dataUrlOrBase64.trim()) {
     throw new ClientValidationError('Invalid image payload.', 400);
   }
@@ -400,7 +434,7 @@ function extractBase64(dataUrlOrBase64: string): { mimeType: string; data: strin
   throw new ClientValidationError('Malformed image data. Please upload a valid photo.', 400);
 }
 
-function parseJsonResponse(text: string | undefined): any {
+export function parseJsonResponse(text: string | undefined): any {
   if (!text) {
     throw new Error('Empty response from Gemini.');
   }
@@ -421,7 +455,7 @@ function parseJsonResponse(text: string | undefined): any {
   }
 }
 
-function mapApiError(err: any): { status: number; message: string } {
+export function mapApiError(err: any): { status: number; message: string } {
   if (err instanceof ClientValidationError) {
     return { status: err.status, message: err.message };
   }
@@ -610,7 +644,8 @@ async function callWithFastFailover(
 export async function handleCoachApiRequest(
   method: string,
   rawPathname: string,
-  rawBody: unknown
+  rawBody: unknown,
+  clientKey = 'local'
 ): Promise<ApiHandlerResult> {
   const normalizedMethod = method.toUpperCase();
   const pathname = rawPathname
@@ -634,6 +669,17 @@ export async function handleCoachApiRequest(
     }
     analysisCache.clear();
     return { status: 200, body: { ok: true } };
+  }
+
+  const rateCheck = checkClientRateLimit(clientKey);
+  if (!rateCheck.allowed) {
+    return {
+      status: 429,
+      headers: { 'Retry-After': String(rateCheck.retryAfterSec) },
+      body: {
+        error: 'Too many coaching requests in a short window. Wait a few seconds and retry.',
+      },
+    };
   }
 
   if (pathname === '/api/coach/analyze') {

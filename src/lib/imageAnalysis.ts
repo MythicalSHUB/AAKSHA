@@ -18,22 +18,15 @@ function ensureScratchCanvas() {
 }
 
 /**
- * Computes on-device exposure histogram, backlight detection, and Laplacian sharpness
- * from a live HTMLVideoElement every ~500ms with zero network requests.
+ * Pure on-device computer vision computation for exposure histogram, backlight detection,
+ * and 4-neighbor Laplacian sharpness from any RGBA pixel buffer.
  */
-export function computeLiveMetersFromVideo(video: HTMLVideoElement): LiveMeters | null {
-  if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
-    return null;
-  }
-
-  const { ctx } = ensureScratchCanvas();
-  if (!ctx) return null;
-
-  ctx.drawImage(video, 0, 0, SAMPLE_W, SAMPLE_H);
-  const imgData = ctx.getImageData(0, 0, SAMPLE_W, SAMPLE_H);
-  const data = imgData.data;
-
-  const pixelCount = SAMPLE_W * SAMPLE_H;
+export function computeMetersFromRgba(
+  data: Uint8ClampedArray | Uint8Array,
+  width: number,
+  height: number
+): LiveMeters {
+  const pixelCount = Math.max(1, width * height);
   const luma = new Float32Array(pixelCount);
   const rawBins = new Float32Array(BINS);
 
@@ -43,14 +36,14 @@ export function computeLiveMetersFromVideo(video: HTMLVideoElement): LiveMeters 
   let sumOuter = 0;
   let countOuter = 0;
 
-  const cxMin = Math.floor(SAMPLE_W * 0.3);
-  const cxMax = Math.floor(SAMPLE_W * 0.7);
-  const cyMin = Math.floor(SAMPLE_H * 0.28);
-  const cyMax = Math.floor(SAMPLE_H * 0.74);
+  const cxMin = Math.floor(width * 0.3);
+  const cxMax = Math.floor(width * 0.7);
+  const cyMin = Math.floor(height * 0.28);
+  const cyMax = Math.floor(height * 0.74);
 
-  for (let y = 0; y < SAMPLE_H; y++) {
-    for (let x = 0; x < SAMPLE_W; x++) {
-      const i = y * SAMPLE_W + x;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
       const offset = i * 4;
       const yVal = 0.2126 * data[offset] + 0.7152 * data[offset + 1] + 0.0722 * data[offset + 2];
       luma[i] = yVal;
@@ -73,7 +66,6 @@ export function computeLiveMetersFromVideo(video: HTMLVideoElement): LiveMeters 
   const centerMean = countCenter > 0 ? sumCenter / countCenter : meanLuminance;
   const outerMean = countOuter > 0 ? sumOuter / countOuter : meanLuminance;
 
-  // Normalize histogram to 0..1 for compact SVG bar rendering
   let maxBin = 1;
   for (let b = 0; b < BINS; b++) {
     if (rawBins[b] > maxBin) maxBin = rawBins[b];
@@ -94,15 +86,15 @@ export function computeLiveMetersFromVideo(video: HTMLVideoElement): LiveMeters 
   let lapSum = 0;
   let lapSqSum = 0;
   let lapCount = 0;
-  for (let y = 2; y < SAMPLE_H - 2; y += 2) {
-    for (let x = 2; x < SAMPLE_W - 2; x += 2) {
-      const idx = y * SAMPLE_W + x;
+  for (let y = 2; y < height - 2; y += 2) {
+    for (let x = 2; x < width - 2; x += 2) {
+      const idx = y * width + x;
       const lap =
         4 * luma[idx] -
         luma[idx - 1] -
         luma[idx + 1] -
-        luma[idx - SAMPLE_W] -
-        luma[idx + SAMPLE_W];
+        luma[idx - width] -
+        luma[idx + width];
       lapSum += lap;
       lapSqSum += lap * lap;
       lapCount++;
@@ -121,6 +113,23 @@ export function computeLiveMetersFromVideo(video: HTMLVideoElement): LiveMeters 
     blurWarning,
     sharpnessScore,
   };
+}
+
+/**
+ * Computes on-device exposure histogram, backlight detection, and Laplacian sharpness
+ * from a live HTMLVideoElement every ~500ms with zero network requests.
+ */
+export function computeLiveMetersFromVideo(video: HTMLVideoElement): LiveMeters | null {
+  if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+    return null;
+  }
+
+  const { ctx } = ensureScratchCanvas();
+  if (!ctx) return null;
+
+  ctx.drawImage(video, 0, 0, SAMPLE_W, SAMPLE_H);
+  const imgData = ctx.getImageData(0, 0, SAMPLE_W, SAMPLE_H);
+  return computeMetersFromRgba(imgData.data, SAMPLE_W, SAMPLE_H);
 }
 
 /**

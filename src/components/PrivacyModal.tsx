@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ShieldCheck, Trash2, X } from 'lucide-react';
 import SpotlightCard from './reactbits/SpotlightCard';
@@ -20,13 +20,22 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
   cameraActive,
   liveCoachActive,
 }) => {
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
     if (!open) return;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+    closeBtnRef.current?.focus();
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      previousFocusRef.current?.focus();
+    };
   }, [open, onClose]);
 
   return (
@@ -53,16 +62,17 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
           >
             <SpotlightCard
               spotlightColor="rgba(255, 217, 160, 0.14)"
-              className="rounded-xl border border-white/12 bg-[#13181E] text-[#EEF1F4] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.85)]"
+              className="max-h-[90vh] overflow-y-auto rounded-xl border border-white/12 bg-[#13181E] text-[#EEF1F4] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.85)]"
             >
               <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
                 <div className="flex items-center gap-2.5">
                   <ShieldCheck className="h-5 w-5 text-[#FFD9A0]" aria-hidden="true" />
                   <h2 id="privacy-modal-title" className="font-display text-lg font-semibold text-[#EEF1F4]">
-                    Privacy & session data
+                    Privacy, permissions & ethical AI
                   </h2>
                 </div>
                 <button
+                  ref={closeBtnRef}
                   type="button"
                   onClick={onClose}
                   aria-label="Close privacy panel"
@@ -74,26 +84,44 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
 
               <div className="space-y-4 px-6 py-5 text-sm leading-relaxed text-[#EEF1F4]">
                 <p className="text-[#A8B2BC]">
-                  AAKSHA is built so your photos stay under your control. Nothing is stored in a database or shared with third parties.
+                  AAKSHA is built with consent-first privacy. Nothing is stored in a database, sold,
+                  or shared with third parties.
                 </p>
 
                 <dl className="divide-y divide-white/10 border-y border-white/10">
                   <div className="py-3">
                     <dt className="font-semibold text-[#EEF1F4]">Camera & live meters</dt>
                     <dd className="mt-0.5 text-[#9AA4AE]">
-                      The camera runs only while you are on the Studio screen. Exposure, backlight, and sharpness checks run locally on your device.
+                      Requested only after explicit consent and active only on the Studio screen.
+                      Exposure, backlight, and sharpness checks run locally on your device.
+                    </dd>
+                  </div>
+                  <div className="py-3">
+                    <dt className="font-semibold text-[#EEF1F4]">Microphone & spoken tips</dt>
+                    <dd className="mt-0.5 text-[#9AA4AE]">
+                      AAKSHA never requests microphone permission (<code className="text-[#FFD9A0]">audio: false</code>).
+                      Optional spoken Live Coach cues use your browser&apos;s local text-to-speech engine.
                     </dd>
                   </div>
                   <div className="py-3">
                     <dt className="font-semibold text-[#EEF1F4]">Gemini photo analysis</dt>
                     <dd className="mt-0.5 text-[#9AA4AE]">
-                      Captured stills — and compact viewfinder frames only when Live coach is toggled on — are sent to Gemini for coaching feedback and discarded immediately after.
+                      Captured stills — and compact viewfinder frames only when Live coach is toggled
+                      on — are sent to Gemini for coaching feedback and discarded immediately after.
+                    </dd>
+                  </div>
+                  <div className="py-3">
+                    <dt className="font-semibold text-[#EEF1F4]">Technique-only ethical guardrails</dt>
+                    <dd className="mt-0.5 text-[#9AA4AE]">
+                      Scores rate light, framing, camera position, and posture only — never personal
+                      attractiveness, face, skin, weight, age, ethnicity, or identity.
                     </dd>
                   </div>
                   <div className="py-3">
                     <dt className="font-semibold text-[#EEF1F4]">Browser storage</dt>
                     <dd className="mt-0.5 text-[#9AA4AE]">
-                      Your photos live in temporary browser memory for this session only. Your setup preferences live in localStorage on this device.
+                      Your photos live in temporary browser memory for this session only. Your setup
+                      preferences live in localStorage on this device.
                     </dd>
                   </div>
                 </dl>
@@ -104,6 +132,8 @@ export const PrivacyModal: React.FC<PrivacyModalProps> = ({
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>Camera {cameraActive ? 'active' : 'released'}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Microphone blocked</span>
                   <span aria-hidden="true">·</span>
                   <span>Live coach {liveCoachActive ? 'on' : 'off'}</span>
                 </div>

@@ -10,7 +10,16 @@ const __dirname = path.dirname(__filename);
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.use(express.json({ limit: '12mb' }));
+
+  // Baseline security headers on every response (preserving iframe preview & same-origin camera)
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()');
+    next();
+  });
 
   // Handle malformed JSON or oversized request payloads cleanly
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
@@ -27,8 +36,18 @@ async function startServer() {
 
   app.all('/api/*', async (req: Request, res: Response) => {
     try {
-      const result = await handleCoachApiRequest(req.method, req.path, req.body);
+      const forwarded = req.headers['x-forwarded-for'];
+      const clientIp =
+        (typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined) ||
+        req.ip ||
+        'local';
+      const result = await handleCoachApiRequest(req.method, req.path, req.body, clientIp);
       res.setHeader('Cache-Control', 'no-store');
+      if (result.headers) {
+        for (const [key, value] of Object.entries(result.headers)) {
+          res.setHeader(key, value);
+        }
+      }
       res.status(result.status).json(result.body);
     } catch {
       res.setHeader('Cache-Control', 'no-store');
