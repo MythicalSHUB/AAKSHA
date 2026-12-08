@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -29,6 +30,11 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { LightRays } from '../components/reactbits/LightRays';
+import SplitText from '../components/reactbits/SplitText';
+import SpotlightCard from '../components/reactbits/SpotlightCard';
+import GlareHover from '../components/reactbits/GlareHover';
+import StarBorder from '../components/reactbits/StarBorder';
 import GooeyNav, { type GooeyNavItem } from '../components/reactbits/GooeyNav';
 import { TiltedCard, TiltedCardLayer } from '../components/reactbits/TiltedCard';
 import Magnet from '../components/reactbits/Magnet';
@@ -116,7 +122,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
   // On-device meters computed every 500ms
   const [meters, setMeters] = useState<LiveMeters | null>(null);
 
-  // Live coach (4s interval, stops immediately when off or tab hidden)
+  // Live coach adaptive polling (8s base, 20s backoff on 429, skips unchanged static frames)
   const [liveCoachOn, setLiveCoachOn] = useState(false);
   const [liveTip, setLiveTip] = useState<LiveCoachTip | null>(null);
   const [liveError, setLiveError] = useState<string>('');
@@ -202,7 +208,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
     }
   };
 
-  // Live coach 4-second polling with fast 384px JPEG frame
+  // Live coach adaptive polling (8s base, 20s backoff on 429, skips unchanged static frames)
   useEffect(() => {
     if (!liveCoachOn || cameraStatus !== 'ready') {
       abortRef.current?.abort();
@@ -213,11 +219,28 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
 
     let cancelled = false;
     let timerId: number | null = null;
+    let lastFrameSample = '';
+
+    const scheduleNext = (delayMs: number) => {
+      if (cancelled) return;
+      if (timerId !== null) window.clearTimeout(timerId);
+      timerId = window.setTimeout(runTick, delayMs);
+    };
 
     const runTick = async () => {
       if (cancelled || document.hidden || !videoRef.current) return;
-      const frame = captureVideoFrame(videoRef.current, 384, 0.62, facingMode === 'user');
-      if (!frame) return;
+      const frame = captureVideoFrame(videoRef.current, 320, 0.58, facingMode === 'user');
+      if (!frame) {
+        scheduleNext(8000);
+        return;
+      }
+
+      const sample = `${frame.length}:${frame.slice(120, 220)}:${frame.slice(-100)}`;
+      if (lastFrameSample === sample && lastTipRef.current) {
+        scheduleNext(6000);
+        return;
+      }
+      lastFrameSample = sample;
 
       abortRef.current?.abort();
       const controller = new AbortController();
@@ -225,6 +248,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
       setLiveBusy(true);
       setLiveError('');
 
+      let nextDelay = 8000;
       try {
         const result = await fetchLiveCoachTip(
           frame,
@@ -241,9 +265,15 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
       } catch (err: unknown) {
         const errorObj = err as { name?: string; message?: string };
         if (errorObj?.name === 'AbortError' || cancelled) return;
-        setLiveError(errorObj?.message || 'Live coach paused briefly.');
+        const msg = errorObj?.message || 'Live coach paused briefly.';
+        const isLimited = /rate|429|quota|limit/i.test(msg);
+        nextDelay = isLimited ? 20000 : 12000;
+        setLiveError(isLimited ? 'Pacing live tips for a moment…' : msg);
       } finally {
-        if (!cancelled) setLiveBusy(false);
+        if (!cancelled) {
+          setLiveBusy(false);
+          scheduleNext(nextDelay);
+        }
       }
     };
 
@@ -256,12 +286,11 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
 
     document.addEventListener('visibilitychange', handleVisibility);
     runTick();
-    timerId = window.setInterval(runTick, 4000);
 
     return () => {
       cancelled = true;
       document.removeEventListener('visibilitychange', handleVisibility);
-      if (timerId !== null) window.clearInterval(timerId);
+      if (timerId !== null) window.clearTimeout(timerId);
       abortRef.current?.abort();
       abortRef.current = null;
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -382,7 +411,6 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         ? 'Overexposed'
         : 'Balanced';
 
-  // Approximate EV offset from ideal middle-grey luminance (~128)
   const evOffset = useMemo(() => {
     if (!meters) return 0;
     const raw = ((meters.meanLuminance - 128) / 64) * 1.5;
@@ -404,10 +432,20 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
 
   const isLevel = rollDeg !== null && Math.abs(rollDeg) <= 1.5;
 
+  const showAmbientRays =
+    !preferences.consentGiven ||
+    cameraStatus === 'denied' ||
+    cameraStatus === 'no-camera' ||
+    cameraStatus === 'unsupported' ||
+    cameraStatus === 'error';
+
   const instrumentRailBody = (
-    <div className="divide-y divide-white/10 text-sm text-[#EEF1F4]">
+    <div className="space-y-4 text-sm text-[#EEF1F4]">
       {/* 1. Optical Exposure & Focus Scope */}
-      <div className="pb-5">
+      <SpotlightCard
+        spotlightColor="rgba(255, 217, 160, 0.12)"
+        className="rounded-xl border border-white/10 bg-[#13181E]/95 p-4"
+      >
         <div className="flex items-baseline justify-between">
           <h2 className="font-display text-sm font-semibold text-[#EEF1F4]">
             Light & focus scope
@@ -437,7 +475,6 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                 <stop offset="100%" stopColor="#FFD9A0" stopOpacity="0.01" />
               </linearGradient>
             </defs>
-            {/* Subtle calibration grid */}
             <line x1="0" y1="18" x2="240" y2="18" stroke="#EEF1F4" strokeOpacity="0.05" strokeWidth="1" />
             <line x1="0" y1="36" x2="240" y2="36" stroke="#EEF1F4" strokeOpacity="0.05" strokeWidth="1" />
             <line x1="120" y1="0" x2="120" y2="54" stroke="#EEF1F4" strokeOpacity="0.08" strokeDasharray="2 2" strokeWidth="1" />
@@ -489,7 +526,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
             <span>+1</span>
             <span>+2</span>
           </div>
-          <div className="relative mt-1.5 h-1.5 w-full rounded-full bg-white/8">
+          <div className="relative mt-1.5 h-1.5 w-full rounded-full bg-white/10">
             <div className="absolute left-1/2 top-0 h-full w-px bg-white/25" />
             <div
               className="absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-all duration-300"
@@ -507,16 +544,16 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         </div>
 
         {/* Clean hairline numeric readouts */}
-        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/8 pt-3 text-xs tabular-nums">
+        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/10 pt-3 text-xs tabular-nums">
           <div>
             <span className="block text-[11px] text-[#8E98A1]">Luminance</span>
-            <span className="mt-0.5 block font-display text-sm font-semibold text-[#EEF1F4]">
+            <span className="font-display mt-0.5 block text-sm font-semibold text-[#EEF1F4]">
               {meters ? `${meters.meanLuminance} / 255` : '—'}
             </span>
           </div>
           <div>
             <span className="block text-[11px] text-[#8E98A1]">Edge sharpness</span>
-            <span className="mt-0.5 block font-display text-sm font-semibold text-[#EEF1F4]">
+            <span className="font-display mt-0.5 block text-sm font-semibold text-[#EEF1F4]">
               {meters ? `${meters.sharpnessScore}%` : '—'}
             </span>
           </div>
@@ -534,10 +571,13 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
             <span>Camera shake detected — tuck elbows in and exhale before pressing shutter.</span>
           </div>
         )}
-      </div>
+      </SpotlightCard>
 
       {/* 2. Viewfinder Reticle & Level Controls */}
-      <div className="py-5">
+      <SpotlightCard
+        spotlightColor="rgba(255, 217, 160, 0.1)"
+        className="rounded-xl border border-white/10 bg-[#13181E]/95 p-4"
+      >
         <div className="mb-2.5 flex items-baseline justify-between">
           <h2 className="font-display text-sm font-semibold text-[#EEF1F4]">Optical guides</h2>
           {showSpiritLevel && (
@@ -549,20 +589,22 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
 
         <div className="grid grid-cols-2 gap-2">
           {guideControls.map((g) => (
-            <button
+            <motion.button
               key={g.id}
               type="button"
               aria-pressed={g.active}
+              whileHover={{ y: -1.5 }}
+              whileTap={{ scale: 0.97 }}
               onClick={g.toggle}
-              className={`flex min-h-[42px] items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
+              className={`flex min-h-[44px] items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                 g.active
                   ? 'border-[#FFD9A0]/70 bg-[#FFD9A0]/14 text-[#FFD9A0]'
-                  : 'border-white/10 bg-[#151A20] text-[#B8C1C9] hover:border-white/25 hover:text-[#EEF1F4]'
+                  : 'border-white/10 bg-[#0E1114]/70 text-[#B8C1C9] hover:border-white/28 hover:text-[#EEF1F4]'
               }`}
             >
               <span aria-hidden="true">{g.icon}</span>
               <span className="truncate">{g.fullLabel}</span>
-            </button>
+            </motion.button>
           ))}
         </div>
 
@@ -570,15 +612,18 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
           <button
             type="button"
             onClick={requestOrientationAccess}
-            className="mt-2.5 min-h-[40px] w-full rounded-lg border border-[#FFD9A0]/40 bg-[#FFD9A0]/10 px-3 py-1.5 text-xs font-medium text-[#FFD9A0] transition-colors hover:bg-[#FFD9A0]/18"
+            className="mt-2.5 min-h-[44px] w-full rounded-lg border border-[#FFD9A0]/40 bg-[#FFD9A0]/10 px-3 py-1.5 text-xs font-medium text-[#FFD9A0] transition-colors hover:bg-[#FFD9A0]/18"
           >
             Enable device tilt sensor
           </button>
         )}
-      </div>
+      </SpotlightCard>
 
       {/* 3. Upload Dropzone & Sample Contact Proofs */}
-      <div className="pt-5">
+      <SpotlightCard
+        spotlightColor="rgba(229, 56, 59, 0.12)"
+        className="rounded-xl border border-white/10 bg-[#13181E]/95 p-4"
+      >
         <div className="mb-3 flex items-baseline justify-between">
           <h2 className="font-display text-sm font-semibold text-[#EEF1F4]">
             Import or test a proof
@@ -586,14 +631,19 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
           <span className="text-[11px] text-[#8E98A1]">3 contact frames</span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="mb-3.5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg border border-dashed border-white/20 bg-[#0A0C0F]/70 px-3 py-2.5 text-xs font-medium text-[#EEF1F4] transition-colors hover:border-[#FFD9A0]/60 hover:bg-[#151A20]"
-        >
-          <Upload className="h-4 w-4 text-[#FFD9A0]" aria-hidden="true" />
-          <span>Upload or drop any photo</span>
-        </button>
+        <GlareHover glareColor="#FFD9A0" glareOpacity={0.14} className="mb-3.5 rounded-lg">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileSheetOpen(false);
+              fileInputRef.current?.click();
+            }}
+            className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg border border-dashed border-white/22 bg-[#0E1114]/80 px-3 py-2.5 text-xs font-medium text-[#EEF1F4] transition-colors hover:border-[#FFD9A0]/60 hover:bg-[#171D24]"
+          >
+            <Upload className="h-4 w-4 text-[#FFD9A0]" aria-hidden="true" />
+            <span>Upload or drop any photo</span>
+          </button>
+        </GlareHover>
 
         {uploadError && <p className="mb-3 text-xs text-[#F7B1B4]">{uploadError}</p>}
 
@@ -609,13 +659,16 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
               imageWidth="100%"
               rotateAmplitude={6}
               scaleOnHover={1.025}
-              glare={0.34}
+              glare={0.38}
               glareColor="#FFD9A0"
               radius={10}
               shadow={0.4}
               intro={false}
               showTooltip={false}
-              onClick={() => onSelectSample(sample)}
+              onClick={() => {
+                setMobileSheetOpen(false);
+                onSelectSample(sample);
+              }}
               className="w-full"
             >
               <TiltedCardLayer depth={14} className="inset-0">
@@ -625,7 +678,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                     <ArrowUpRight className="h-3.5 w-3.5 text-[#EEF1F4]/80" aria-hidden="true" />
                   </div>
                   <div className="min-w-0">
-                    <div className="truncate font-display text-xs font-semibold text-[#EEF1F4]">
+                    <div className="font-display truncate text-xs font-semibold text-[#EEF1F4]">
                       {sample.title}
                     </div>
                     <div className="truncate text-[11px] text-[#B8C1C9]">{sample.mode}</div>
@@ -635,12 +688,12 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
             </TiltedCard>
           ))}
         </div>
-      </div>
+      </SpotlightCard>
     </div>
   );
 
   return (
-    <main className="flex min-h-[calc(100vh-4rem)] flex-col bg-[#0A0C0F] text-[#EEF1F4] lg:h-[calc(100vh-4rem)] lg:flex-row lg:overflow-hidden">
+    <main className="flex min-h-[calc(100dvh-3.5rem)] flex-col bg-[#0A0C0F] pb-[58px] text-[#EEF1F4] md:min-h-[calc(100vh-4rem)] md:pb-0 lg:h-[calc(100vh-4rem)] lg:flex-row lg:overflow-hidden">
       <input
         ref={fileInputRef}
         type="file"
@@ -668,21 +721,49 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
         )}
 
         {/* Drag-and-drop overlay */}
-        {isDraggingFile && (
-          <div className="pointer-events-none absolute inset-4 z-40 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#FFD9A0] bg-[#0A0C0F]/88 backdrop-blur-sm">
-            <Upload className="h-8 w-8 text-[#FFD9A0]" aria-hidden="true" />
-            <p className="mt-3 font-display text-lg font-semibold text-[#EEF1F4]">
-              Drop photo onto the light table
-            </p>
-            <p className="mt-1 text-xs text-[#8E98A1]">
-              Analyzes immediately with {preferences.shootingMode} coaching
-            </p>
-          </div>
-        )}
+        <AnimatePresence>
+          {isDraggingFile && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              transition={{ duration: 0.18 }}
+              className="pointer-events-none absolute inset-4 z-40 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#FFD9A0] bg-[#0A0C0F]/90 backdrop-blur-md"
+            >
+              <Upload className="h-8 w-8 text-[#FFD9A0]" aria-hidden="true" />
+              <p className="font-display mt-3 text-lg font-semibold text-[#EEF1F4]">
+                Drop photo onto the light table
+              </p>
+              <p className="mt-1 text-xs text-[#8E98A1]">
+                Analyzes immediately with {preferences.shootingMode} coaching
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Optical Viewfinder Stage */}
-        <div className="relative flex min-h-[58vh] flex-1 items-center justify-center overflow-hidden bg-[#07090B] lg:min-h-0">
-          {/* Shutter click dark flash feedback */}
+        <div className="relative flex min-h-[54dvh] flex-1 items-center justify-center overflow-hidden bg-[#07090B] lg:min-h-0">
+          {/* Ambient Darkroom LightRays when viewfinder is in standby/consent/fallback */}
+          {showAmbientRays && (
+            <div className="pointer-events-none absolute inset-0 opacity-65">
+              <LightRays
+                raysOrigin="top-center"
+                raysColor="#FFD9A0"
+                raysSpeed={0.68}
+                lightSpread={0.65}
+                rayLength={2.3}
+                glow={0.48}
+                haze={0.22}
+                intensity={0.5}
+                opacity={0.72}
+                followMouse
+                mouseInfluence={0.11}
+                cursorShadow={false}
+              />
+            </div>
+          )}
+
+          {/* Shutter click flash feedback */}
           {shutterFlash && (
             <div
               aria-hidden="true"
@@ -691,98 +772,130 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
           )}
 
           {!preferences.consentGiven ? (
-            <div className="relative mx-auto flex max-w-lg flex-col items-center px-6 py-12 text-center">
-              {/* Subtle optical aperture ring watermark */}
-              <svg
-                viewBox="0 0 220 220"
-                aria-hidden="true"
-                className="pointer-events-none absolute left-1/2 top-1/2 -z-0 h-72 w-72 -translate-x-1/2 -translate-y-1/2 opacity-[0.06]"
+            <motion.div
+              initial={{ opacity: 0, y: 18, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+              className="relative z-10 mx-4 my-14 w-full max-w-lg sm:my-10"
+            >
+              <SpotlightCard
+                spotlightColor="rgba(255, 217, 160, 0.14)"
+                className="rounded-2xl border border-white/12 bg-[#13181E]/90 px-6 py-8 text-center shadow-[0_32px_90px_-32px_rgba(0,0,0,0.9)] backdrop-blur-md sm:px-9 sm:py-10"
               >
-                <circle cx="110" cy="110" r="102" fill="none" stroke="#FFD9A0" strokeWidth="1" />
-                <circle cx="110" cy="110" r="76" fill="none" stroke="#EEF1F4" strokeWidth="1" strokeDasharray="3 5" />
-                <circle cx="110" cy="110" r="46" fill="none" stroke="#EEF1F4" strokeWidth="0.75" />
-              </svg>
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#FFD9A0]/35 bg-[#FFD9A0]/12">
+                  <ShieldCheck className="h-5 w-5 text-[#FFD9A0]" aria-hidden="true" />
+                </div>
 
-              <div className="relative z-10 flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-[#101419]">
-                <ShieldCheck className="h-5 w-5 text-[#FFD9A0]" aria-hidden="true" />
-              </div>
+                <SplitText
+                  text="Open the camera viewfinder"
+                  tag="h1"
+                  splitType="words"
+                  delay={40}
+                  className="font-display mt-5 text-2xl font-bold tracking-[-0.025em] text-[#EEF1F4] sm:text-3xl"
+                />
 
-              <h1 className="relative z-10 mt-5 font-display text-2xl font-semibold tracking-tight text-[#EEF1F4]">
-                Open the camera viewfinder
-              </h1>
-              <p className="relative z-10 mt-2.5 max-w-md text-sm leading-relaxed text-[#9DA7B0]">
-                The lens activates only while you are inside Studio. Frames stay in browser memory
-                and are analyzed only when you press the shutter or enable Live coach.
-              </p>
+                <p className="mx-auto mt-2.5 max-w-md text-sm leading-relaxed text-[#9DA7B0]">
+                  The lens activates only while you are inside Studio. Frames stay in browser memory
+                  and are analyzed only when you press the shutter or enable Live coach.
+                </p>
 
-              <div className="relative z-10 mt-7 flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => onChangePreferences({ consentGiven: true })}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#E5383B] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#CF2D30]"
-                >
-                  <Camera className="h-4 w-4" aria-hidden="true" />
-                  <span>Agree & open camera</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-white/15 bg-[#101419] px-5 py-2.5 text-sm font-medium text-[#EEF1F4] transition-colors hover:border-white/35"
-                >
-                  <Upload className="h-4 w-4 text-[#FFD9A0]" aria-hidden="true" />
-                  <span>Upload photo instead</span>
-                </button>
-              </div>
+                <div className="mt-7 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+                  <Magnet padding={28} magnetStrength={4.5} wrapperClassName="w-full sm:w-auto">
+                    <ClickSpark sparkColor="#FFD9A0" sparkCount={10} sparkRadius={30} className="w-full sm:w-auto">
+                      <StarBorder
+                        type="button"
+                        onClick={() => onChangePreferences({ consentGiven: true })}
+                        color="#FFD9A0"
+                        speed="4.4s"
+                        className="w-full sm:w-auto"
+                        innerClassName="min-h-[48px] w-full bg-[#E5383B] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#D7262E]"
+                      >
+                        <Camera className="h-4 w-4" aria-hidden="true" />
+                        <span>Agree & open camera</span>
+                      </StarBorder>
+                    </ClickSpark>
+                  </Magnet>
 
-              <p className="relative z-10 mt-5 text-xs text-[#6F7982]">
-                Or drag and drop an image anywhere on this viewfinder, or pick a proof on the right.
-              </p>
-            </div>
+                  <GlareHover glareColor="#FFD9A0" glareOpacity={0.14} className="rounded-lg">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-[#0E1114]/85 px-5 py-2.5 text-sm font-medium text-[#EEF1F4] transition-colors hover:border-white/35 sm:w-auto"
+                    >
+                      <Upload className="h-4 w-4 text-[#FFD9A0]" aria-hidden="true" />
+                      <span>Upload photo instead</span>
+                    </button>
+                  </GlareHover>
+                </div>
+
+                <p className="mt-5 text-xs text-[#7D8892]">
+                  Or drag and drop an image anywhere on this viewfinder, or pick a proof below.
+                </p>
+              </SpotlightCard>
+            </motion.div>
           ) : cameraStatus === 'denied' ||
             cameraStatus === 'no-camera' ||
             cameraStatus === 'unsupported' ||
             cameraStatus === 'error' ? (
-            <div className="mx-auto flex max-w-md flex-col items-center px-6 py-12 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-white/15 bg-[#101419]">
-                <Camera className="h-5 w-5 text-[#8E98A1]" aria-hidden="true" />
-              </div>
-              <h1 className="mt-4 font-display text-2xl font-semibold text-[#EEF1F4]">
-                {cameraStatus === 'denied'
-                  ? 'Camera access is blocked'
-                  : cameraStatus === 'no-camera'
-                    ? 'No camera detected'
-                    : 'Camera unavailable'}
-              </h1>
-              <p className="mt-2 text-sm leading-relaxed text-[#9DA7B0]">{cameraError}</p>
-              <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-                {cameraStatus !== 'no-camera' && cameraStatus !== 'unsupported' && (
+            <motion.div
+              initial={{ opacity: 0, y: 18, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+              className="relative z-10 mx-4 my-14 w-full max-w-md sm:my-10"
+            >
+              <SpotlightCard
+                spotlightColor="rgba(229, 56, 59, 0.15)"
+                className="rounded-2xl border border-white/12 bg-[#13181E]/90 px-6 py-8 text-center shadow-[0_32px_90px_-32px_rgba(0,0,0,0.9)] backdrop-blur-md"
+              >
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-white/15 bg-[#0E1114]">
+                  <Camera className="h-5 w-5 text-[#9AA4AE]" aria-hidden="true" />
+                </div>
+                <SplitText
+                  text={
+                    cameraStatus === 'denied'
+                      ? 'Camera access is blocked'
+                      : cameraStatus === 'no-camera'
+                        ? 'No camera detected'
+                        : 'Camera unavailable'
+                  }
+                  tag="h1"
+                  splitType="words"
+                  delay={38}
+                  className="font-display mt-4 text-2xl font-bold text-[#EEF1F4]"
+                />
+                <p className="mt-2 text-sm leading-relaxed text-[#9DA7B0]">{cameraError}</p>
+                <div className="mt-7 flex flex-col items-stretch justify-center gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+                  {cameraStatus !== 'no-camera' && cameraStatus !== 'unsupported' && (
+                    <button
+                      type="button"
+                      onClick={retryCamera}
+                      className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg border border-white/20 bg-[#0E1114] px-4 py-2 text-sm font-semibold text-[#EEF1F4] transition-colors hover:border-white/45"
+                    >
+                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                      <span>Retry camera</span>
+                    </button>
+                  )}
+                  <ClickSpark sparkColor="#FFD9A0" sparkCount={8} sparkRadius={26} className="w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-[#E5383B] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#D7262E] sm:w-auto"
+                    >
+                      <Upload className="h-4 w-4" aria-hidden="true" />
+                      <span>Upload photo</span>
+                    </button>
+                  </ClickSpark>
                   <button
                     type="button"
-                    onClick={retryCamera}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-white/20 bg-[#101419] px-4 py-2 text-sm font-semibold text-[#EEF1F4] transition-colors hover:border-white/45"
+                    onClick={() => setMobileSheetOpen(true)}
+                    className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg border border-white/20 bg-[#0E1114] px-4 py-2 text-sm font-medium text-[#EEF1F4] hover:border-white/45 lg:hidden"
                   >
-                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                    <span>Retry camera</span>
+                    <Images className="h-4 w-4 text-[#FFD9A0]" aria-hidden="true" />
+                    <span>Try a proof</span>
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#E5383B] px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#CF2D30]"
-                >
-                  <Upload className="h-4 w-4" aria-hidden="true" />
-                  <span>Upload photo</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMobileSheetOpen(true)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-white/20 bg-[#101419] px-4 py-2 text-sm font-medium text-[#EEF1F4] hover:border-white/45 lg:hidden"
-                >
-                  <Images className="h-4 w-4 text-[#FFD9A0]" aria-hidden="true" />
-                  <span>Try a proof</span>
-                </button>
-              </div>
-            </div>
+                </div>
+              </SpotlightCard>
+            </motion.div>
           ) : (
             <>
               <video
@@ -819,7 +932,6 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 h-full w-full"
               >
-                {/* Calibrated optical corner reticles */}
                 <g stroke="#EEF1F4" strokeOpacity="0.42" strokeWidth="0.24" fill="none">
                   <path d="M 3 8 L 3 3 L 8 3" />
                   <path d="M 92 3 L 97 3 L 97 8" />
@@ -855,53 +967,68 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
               </svg>
 
               {/* Floating Spirit Level Horizon */}
-              {showSpiritLevel && (
-                <div
-                  aria-label={
-                    rollDeg !== null ? `Camera tilt ${rollDeg} degrees` : 'Spirit level ready'
-                  }
-                  className="pointer-events-none absolute inset-x-0 top-1/2 z-10 flex -translate-y-1/2 items-center justify-center"
-                >
-                  <div className="flex items-center gap-3 rounded-lg bg-[#0A0C0F]/68 px-3.5 py-1.5 backdrop-blur-sm">
-                    <div
-                      className={`h-[2px] w-28 transition-transform ${
-                        isLevel ? 'bg-[#FFD9A0]' : 'bg-[#E5383B]'
-                      }`}
-                      style={{ transform: `rotate(${-(rollDeg ?? 0)}deg)` }}
-                    />
-                    <span className="text-xs font-semibold tabular-nums text-[#EEF1F4]">
-                      {rollDeg !== null ? `${rollDeg > 0 ? '+' : ''}${rollDeg}°` : '0.0°'}
-                    </span>
-                  </div>
-                </div>
-              )}
+              <AnimatePresence>
+                {showSpiritLevel && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.94 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.94 }}
+                    transition={{ duration: 0.2 }}
+                    aria-label={
+                      rollDeg !== null ? `Camera tilt ${rollDeg} degrees` : 'Spirit level ready'
+                    }
+                    className="pointer-events-none absolute inset-x-0 top-1/2 z-10 flex -translate-y-1/2 items-center justify-center"
+                  >
+                    <div className="flex items-center gap-3 rounded-lg bg-[#0A0C0F]/72 px-3.5 py-1.5 backdrop-blur-sm">
+                      <div
+                        className={`h-[2px] w-24 transition-transform sm:w-28 ${
+                          isLevel ? 'bg-[#FFD9A0]' : 'bg-[#E5383B]'
+                        }`}
+                        style={{ transform: `rotate(${-(rollDeg ?? 0)}deg)` }}
+                      />
+                      <span className="text-xs font-semibold tabular-nums text-[#EEF1F4]">
+                        {rollDeg !== null ? `${rollDeg > 0 ? '+' : ''}${rollDeg}°` : '0.0°'}
+                      </span>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
-              {/* Live Coach Grease-Pencil Note */}
-              {liveCoachOn && (liveTip || liveBusy || liveError) && (
-                <div className="pointer-events-none absolute inset-x-4 bottom-5 z-20 flex justify-center sm:inset-x-8">
-                  <div className="max-w-lg rounded-xl border border-[#E5383B]/65 bg-[#0A0C0F]/90 px-5 py-3 text-center shadow-2xl backdrop-blur-md">
-                    {liveError ? (
-                      <p className="text-xs text-[#F7B1B4]">{liveError}</p>
-                    ) : (
-                      <>
-                        <div className="text-[11px] font-medium text-[#FFD9A0]">
-                          Live coach{liveTip?.focusArea ? ` · ${liveTip.focusArea}` : ''}
-                        </div>
-                        <p className="font-hand mt-0.5 text-xl font-bold leading-snug text-[#EEF1F4] sm:text-2xl">
-                          {liveTip?.tip || 'Reading your frame…'}
-                        </p>
-                      </>
-                    )}
-                  </div>
-                </div>
-              )}
+              {/* Animated Live Coach Grease-Pencil Note */}
+              <AnimatePresence mode="wait">
+                {liveCoachOn && (liveTip || liveBusy || liveError) && (
+                  <motion.div
+                    key={liveError || liveTip?.tip || 'loading'}
+                    initial={{ opacity: 0, y: 14, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                    transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+                    className="pointer-events-none absolute inset-x-3 bottom-4 z-20 flex justify-center sm:inset-x-8 sm:bottom-5"
+                  >
+                    <div className="max-w-lg rounded-xl border border-[#E5383B]/65 bg-[#0A0C0F]/92 px-4 py-2.5 text-center shadow-2xl backdrop-blur-md sm:px-5 sm:py-3">
+                      {liveError ? (
+                        <p className="text-xs text-[#F7B1B4]">{liveError}</p>
+                      ) : (
+                        <>
+                          <div className="text-[11px] font-medium text-[#FFD9A0]">
+                            Live coach{liveTip?.focusArea ? ` · ${liveTip.focusArea}` : ''}
+                          </div>
+                          <p className="font-hand mt-0.5 text-lg font-bold leading-snug text-[#EEF1F4] sm:text-2xl">
+                            {liveTip?.tip || 'Reading your frame…'}
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </>
           )}
 
-          {/* Top Floating Optical HUD (always reachable even before consent/camera) */}
-          <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-center justify-between gap-2 sm:inset-x-5 sm:top-4">
+          {/* Top Floating Optical HUD (clean single-row layout on mobile & desktop) */}
+          <div className="pointer-events-none absolute inset-x-3 top-3 z-20 flex items-center justify-between gap-2 sm:inset-x-5 sm:top-4">
             {/* Left cluster: Live Coach switch + Voice + Clean unboxed mode readout */}
-            <div className="pointer-events-auto flex items-center gap-2">
+            <div className="pointer-events-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
               {cameraStatus === 'ready' && (
                 <>
                   <button
@@ -910,14 +1037,17 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                     aria-checked={liveCoachOn}
                     disabled={isOffline}
                     onClick={() => setLiveCoachOn((v) => !v)}
-                    className={`inline-flex min-h-[40px] items-center gap-2 rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-40 ${
+                    className={`inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all active:scale-95 disabled:opacity-40 sm:px-3.5 ${
                       liveCoachOn
-                        ? 'border-[#FFD9A0] bg-[#FFD9A0] text-[#0E1114]'
+                        ? 'border-[#FFD9A0] bg-[#FFD9A0] text-[#0E1114] shadow-[0_0_20px_-6px_rgba(255,217,160,0.8)]'
                         : 'border-white/15 bg-[#101419]/85 text-[#EEF1F4] backdrop-blur-md hover:border-white/35'
                     }`}
                   >
                     <Radio className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{liveCoachOn ? 'Live coach active' : 'Live coach'}</span>
+                    <span className="sm:hidden">{liveCoachOn ? 'Live on' : 'Live'}</span>
+                    <span className="hidden sm:inline">
+                      {liveCoachOn ? 'Live coach active' : 'Live coach'}
+                    </span>
                   </button>
 
                   {liveCoachOn && (
@@ -929,7 +1059,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                       aria-label={
                         preferences.voiceTipsEnabled ? 'Mute spoken tips' : 'Enable spoken tips'
                       }
-                      className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/15 bg-[#101419]/85 text-[#EEF1F4] backdrop-blur-md transition-colors hover:border-white/35"
+                      className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-white/15 bg-[#101419]/85 text-[#EEF1F4] backdrop-blur-md transition-colors hover:border-white/35"
                     >
                       {preferences.voiceTipsEnabled ? (
                         <Volume2 className="h-4 w-4 text-[#FFD9A0]" />
@@ -941,38 +1071,70 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                 </>
               )}
 
-              <span className="hidden pl-1.5 text-xs font-medium text-[#EEF1F4]/85 drop-shadow sm:inline">
+              <span className="hidden truncate pl-1.5 text-xs font-medium text-[#EEF1F4]/85 drop-shadow sm:inline">
                 {preferences.shootingMode} · {preferences.style}
                 {cameraStatus === 'ready' ? ` · ${facingMode === 'user' ? 'Front' : 'Rear'}` : ''}
               </span>
             </div>
 
-            {/* Right cluster: Inline guide toggles (desktop), Switch Camera, Inspector Rail Toggle */}
-            <div className="pointer-events-auto flex items-center gap-2">
+            {/* Right cluster: Quick Mobile Grid/Level, Desktop Guide Bar, Switch Camera, Inspector Toggle */}
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
               {cameraStatus === 'ready' && (
-                <div
-                  role="group"
-                  aria-label="Quick framing guides"
-                  className="hidden items-center overflow-hidden rounded-lg border border-white/15 bg-[#101419]/82 backdrop-blur-md md:flex"
-                >
-                  {guideControls.map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      aria-pressed={g.active}
-                      title={g.fullLabel}
-                      onClick={g.toggle}
-                      className={`inline-flex min-h-[38px] items-center gap-1.5 px-2.5 text-xs font-medium transition-colors ${
-                        g.active
-                          ? 'bg-[#FFD9A0]/18 text-[#FFD9A0]'
-                          : 'text-[#B8C1C9] hover:bg-white/5 hover:text-[#EEF1F4]'
-                      }`}
-                    >
-                      <span aria-hidden="true">{g.icon}</span>
-                      <span className="hidden xl:inline">{g.label}</span>
-                    </button>
-                  ))}
-                </div>
+                <>
+                  {/* Quick touch toggles on mobile for Grid & Level */}
+                  <button
+                    type="button"
+                    aria-pressed={showThirds}
+                    aria-label="Toggle rule of thirds grid"
+                    onClick={() => setShowThirds((v) => !v)}
+                    className={`flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border backdrop-blur-md transition-colors md:hidden ${
+                      showThirds
+                        ? 'border-[#FFD9A0]/60 bg-[#FFD9A0]/18 text-[#FFD9A0]'
+                        : 'border-white/15 bg-[#101419]/85 text-[#B8C1C9]'
+                    }`}
+                  >
+                    <Grid3X3 className="h-4 w-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={showSpiritLevel}
+                    aria-label="Toggle horizon spirit level"
+                    onClick={() => setShowSpiritLevel((v) => !v)}
+                    className={`flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border backdrop-blur-md transition-colors md:hidden ${
+                      showSpiritLevel
+                        ? 'border-[#FFD9A0]/60 bg-[#FFD9A0]/18 text-[#FFD9A0]'
+                        : 'border-white/15 bg-[#101419]/85 text-[#B8C1C9]'
+                    }`}
+                  >
+                    <Compass className="h-4 w-4" />
+                  </button>
+
+                  {/* Full guide toggle group on tablet/desktop */}
+                  <div
+                    role="group"
+                    aria-label="Quick framing guides"
+                    className="hidden items-center overflow-hidden rounded-lg border border-white/15 bg-[#101419]/82 backdrop-blur-md md:flex"
+                  >
+                    {guideControls.map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        aria-pressed={g.active}
+                        title={g.fullLabel}
+                        onClick={g.toggle}
+                        className={`inline-flex min-h-[38px] items-center gap-1.5 px-2.5 text-xs font-medium transition-colors ${
+                          g.active
+                            ? 'bg-[#FFD9A0]/18 text-[#FFD9A0]'
+                            : 'text-[#B8C1C9] hover:bg-white/5 hover:text-[#EEF1F4]'
+                        }`}
+                      >
+                        <span aria-hidden="true">{g.icon}</span>
+                        <span className="hidden xl:inline">{g.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
 
               {(hasMultipleCameras || cameraStatus === 'ready') && (
@@ -980,7 +1142,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                   type="button"
                   onClick={switchCamera}
                   aria-label="Switch front or rear camera"
-                  className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-white/15 bg-[#101419]/85 text-[#EEF1F4] backdrop-blur-md transition-colors hover:border-white/35"
+                  className="flex min-h-[42px] min-w-[42px] items-center justify-center rounded-lg border border-white/15 bg-[#101419]/85 text-[#EEF1F4] backdrop-blur-md transition-colors hover:border-white/35 active:scale-95"
                 >
                   <SwitchCamera className="h-4 w-4" />
                 </button>
@@ -1002,36 +1164,44 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
             </div>
           </div>
 
-          {/* Pinned Retake Focus Note (cleanly tucked under top HUD) */}
-          {pinnedTips.length > 0 && (
-            <div className="absolute inset-x-3 top-16 z-20 flex justify-center sm:inset-x-6">
-              <div className="flex max-w-2xl items-center gap-3 rounded-lg border border-[#FFD9A0]/35 bg-[#101419]/92 px-3.5 py-2 backdrop-blur-md">
-                <div className="min-w-0">
-                  <span className="text-[11px] font-semibold text-[#FFD9A0]">Retake focus</span>
-                  <p className="font-hand truncate text-base font-bold text-[#EEF1F4]">
-                    {pinnedTips.join(' · ')}
-                  </p>
+          {/* Pinned Retake Focus Note */}
+          <AnimatePresence>
+            {pinnedTips.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.22 }}
+                className="absolute inset-x-3 top-16 z-20 flex justify-center sm:inset-x-6"
+              >
+                <div className="flex max-w-2xl items-center gap-3 rounded-xl border border-[#FFD9A0]/35 bg-[#101419]/92 px-3.5 py-2 shadow-xl backdrop-blur-md">
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-semibold text-[#FFD9A0]">Retake focus</span>
+                    <p className="font-hand truncate text-base font-bold text-[#EEF1F4]">
+                      {pinnedTips.join(' · ')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onClearPinnedTips}
+                    aria-label="Dismiss retake checklist"
+                    className="flex min-h-[36px] min-w-[36px] shrink-0 items-center justify-center rounded-lg text-[#8E98A1] transition-colors hover:bg-white/10 hover:text-[#EEF1F4]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={onClearPinnedTips}
-                  aria-label="Dismiss retake checklist"
-                  className="flex min-h-[34px] min-w-[34px] shrink-0 items-center justify-center rounded text-[#8E98A1] transition-colors hover:text-[#EEF1F4]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Bottom Anodized Camera Deck */}
-        <div className="border-t border-white/10 bg-[#101419] px-4 py-3 sm:px-6">
-          {/* Mobile horizontal scrolling shooting-mode bar */}
+        <div className="border-t border-white/10 bg-[#101419]/95 px-3 py-2.5 backdrop-blur-md sm:px-6 sm:py-3">
+          {/* Mobile horizontal snap-scroll shooting-mode bar */}
           <div
             role="tablist"
             aria-label="Shooting mode"
-            className="no-scrollbar mb-3 flex items-center gap-1.5 overflow-x-auto pb-0.5 md:hidden"
+            className="no-scrollbar mb-2.5 flex snap-x snap-mandatory items-center gap-1.5 overflow-x-auto pb-0.5 md:hidden"
           >
             {MODES.map((m) => {
               const active = preferences.shootingMode === m.id;
@@ -1042,20 +1212,29 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => onChangePreferences({ shootingMode: m.id })}
-                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`relative inline-flex min-h-[40px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
                     active
-                      ? 'border-[#E5383B] bg-[#E5383B] text-white'
+                      ? 'border-[#E5383B] text-white'
                       : 'border-white/10 bg-[#151A20] text-[#B8C1C9]'
                   }`}
                 >
-                  <span aria-hidden="true">{m.icon}</span>
-                  <span>{m.shortLabel}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="studio-mobile-mode-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="pointer-events-none absolute inset-0 rounded-[7px] bg-[#E5383B]"
+                    />
+                  )}
+                  <span className="relative z-10" aria-hidden="true">
+                    {m.icon}
+                  </span>
+                  <span className="relative z-10">{m.shortLabel}</span>
                 </button>
               );
             })}
           </div>
 
-          <div className="flex items-center justify-between gap-4 md:grid md:grid-cols-[1fr_auto_1fr]">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-4">
             {/* Left: Desktop React Bits GooeyNav Mode Selector */}
             <div className="hidden items-center overflow-visible md:flex">
               <GooeyNav
@@ -1076,14 +1255,17 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
             </div>
 
             {/* Mobile left upload shortcut */}
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-white/15 bg-[#151A20] text-[#EEF1F4] md:hidden"
-              aria-label="Upload photo from library"
-            >
-              <Upload className="h-5 w-5" />
-            </button>
+            <div className="flex items-center justify-start md:hidden">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-white/15 bg-[#151A20] px-3.5 text-xs font-semibold text-[#EEF1F4] active:scale-95"
+                aria-label="Upload photo from library"
+              >
+                <Upload className="h-4 w-4 text-[#FFD9A0]" aria-hidden="true" />
+                <span>Upload</span>
+              </button>
+            </div>
 
             {/* Center: Machined Concentric Mechanical Shutter Button */}
             <div className="flex items-center justify-center">
@@ -1094,7 +1276,7 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
                     disabled={cameraStatus !== 'ready'}
                     onClick={handleShutter}
                     aria-label="Capture photo and analyze"
-                    className="group relative flex h-[68px] w-[68px] items-center justify-center rounded-full border-2 border-[#EEF1F4]/90 bg-[#0A0C0F] p-1.5 shadow-[0_0_0_4px_rgba(255,255,255,0.06)] transition-transform active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
+                    className="group relative flex h-[66px] w-[66px] items-center justify-center rounded-full border-2 border-[#EEF1F4]/90 bg-[#0A0C0F] p-1.5 shadow-[0_0_0_4px_rgba(255,255,255,0.06)] transition-transform active:scale-92 disabled:cursor-not-allowed disabled:opacity-35 sm:h-[68px] sm:w-[68px]"
                   >
                     <span className="h-full w-full rounded-full bg-[#E5383B] shadow-[inset_0_2px_4px_rgba(255,255,255,0.28)] transition-colors group-hover:bg-[#F04447]" />
                   </button>
@@ -1102,77 +1284,108 @@ export const StudioScreen: React.FC<StudioScreenProps> = ({
               </Magnet>
             </div>
 
-            {/* Mobile right bottom-sheet button */}
-            <button
-              type="button"
-              onClick={() => setMobileSheetOpen((v) => !v)}
-              aria-expanded={mobileSheetOpen}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-white/15 bg-[#151A20] px-3 text-xs font-semibold text-[#EEF1F4] lg:hidden"
-            >
-              <span>Scope & proofs</span>
-              {mobileSheetOpen ? (
-                <ChevronDown className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <ChevronUp className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-
-            {/* Desktop right cluster: compact inline telemetry (when rail hidden) + Upload */}
-            <div className="hidden items-center justify-end gap-4 md:flex">
-              {!inspectorOpen && meters && (
-                <div className="hidden items-center gap-3 text-xs tabular-nums text-[#8E98A1] xl:flex">
-                  <span>{exposureLabel}</span>
-                  <span>Luma {meters.meanLuminance}</span>
-                  <span>Sharp {meters.sharpnessScore}%</span>
-                </div>
-              )}
-
+            {/* Right: Mobile Scope sheet button + Desktop Upload & inline telemetry */}
+            <div className="flex items-center justify-end gap-3">
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-white/15 bg-[#151A20] px-4 py-2 text-xs font-semibold text-[#EEF1F4] transition-colors hover:border-[#FFD9A0]/55 hover:text-[#FFD9A0]"
+                onClick={() => setMobileSheetOpen((v) => !v)}
+                aria-expanded={mobileSheetOpen}
+                className="inline-flex min-h-[46px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/15 bg-[#151A20] px-3.5 text-xs font-semibold text-[#EEF1F4] active:scale-95 lg:hidden"
               >
-                <Upload className="h-4 w-4" aria-hidden="true" />
-                <span>Upload photo</span>
+                <span>Scope</span>
+                {mobileSheetOpen ? (
+                  <ChevronDown className="h-4 w-4 text-[#FFD9A0]" aria-hidden="true" />
+                ) : (
+                  <ChevronUp className="h-4 w-4 text-[#FFD9A0]" aria-hidden="true" />
+                )}
               </button>
+
+              <div className="hidden items-center justify-end gap-4 lg:flex">
+                {!inspectorOpen && meters && (
+                  <div className="hidden items-center gap-3 text-xs tabular-nums text-[#8E98A1] xl:flex">
+                    <span>{exposureLabel}</span>
+                    <span>Luma {meters.meanLuminance}</span>
+                    <span>Sharp {meters.sharpnessScore}%</span>
+                  </div>
+                )}
+
+                <GlareHover glareColor="#FFD9A0" glareOpacity={0.14} className="rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-lg border border-white/15 bg-[#151A20] px-4 py-2 text-xs font-semibold text-[#EEF1F4] transition-colors hover:border-[#FFD9A0]/55 hover:text-[#FFD9A0]"
+                  >
+                    <Upload className="h-4 w-4" aria-hidden="true" />
+                    <span>Upload photo</span>
+                  </button>
+                </GlareHover>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Collapsible Desktop Optical Inspector Rail */}
-      {inspectorOpen && (
-        <aside
-          aria-label="Light scope, optical guides, and sample proofs"
-          className="hidden w-[336px] shrink-0 overflow-y-auto border-l border-white/10 bg-[#101419] p-5 lg:block"
-        >
-          {instrumentRailBody}
-        </aside>
-      )}
+      {/* Collapsible Animated Desktop Optical Inspector Rail */}
+      <AnimatePresence initial={false}>
+        {inspectorOpen && (
+          <motion.aside
+            initial={{ opacity: 0, x: 24 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 24 }}
+            transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            aria-label="Light scope, optical guides, and sample proofs"
+            className="hidden w-[348px] shrink-0 overflow-y-auto border-l border-white/10 bg-[#0E1114] p-4 lg:block"
+          >
+            {instrumentRailBody}
+          </motion.aside>
+        )}
+      </AnimatePresence>
 
-      {/* Mobile Bottom Sheet */}
-      {mobileSheetOpen && (
-        <div
-          className="fixed inset-x-0 bottom-0 z-40 max-h-[76vh] overflow-y-auto rounded-t-2xl border-t border-white/15 bg-[#101419] p-5 shadow-2xl lg:hidden"
-          role="region"
-          aria-label="Light scope and sample proofs"
-        >
-          <div className="mb-4 flex items-center justify-between">
-            <span className="font-display text-base font-semibold text-[#EEF1F4]">
-              Light scope & proofs
-            </span>
-            <button
-              type="button"
+      {/* Animated Mobile Bottom Sheet with Scrim & Grab Handle */}
+      <AnimatePresence>
+        {mobileSheetOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
               onClick={() => setMobileSheetOpen(false)}
-              aria-label="Close light scope sheet"
-              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#8E98A1] hover:text-[#EEF1F4]"
+              className="fixed inset-0 z-40 bg-black/65 backdrop-blur-sm lg:hidden"
+              aria-hidden="true"
+            />
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+              className="fixed inset-x-0 bottom-0 z-50 max-h-[82dvh] overflow-y-auto rounded-t-3xl border-t border-white/15 bg-[#0E1114] px-4 pb-8 pt-3 shadow-[0_-24px_70px_rgba(0,0,0,0.85)] lg:hidden"
+              role="region"
+              aria-label="Light scope and sample proofs"
             >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-          {instrumentRailBody}
-        </div>
-      )}
+              {/* Centered grab handle */}
+              <div
+                aria-hidden="true"
+                className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-white/25"
+              />
+              <div className="mb-4 flex items-center justify-between">
+                <span className="font-display text-base font-semibold text-[#EEF1F4]">
+                  Light scope & proofs
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileSheetOpen(false)}
+                  aria-label="Close light scope sheet"
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-[#8E98A1] hover:bg-white/10 hover:text-[#EEF1F4]"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              {instrumentRailBody}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </main>
   );
 };

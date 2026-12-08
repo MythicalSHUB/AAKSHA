@@ -121,7 +121,7 @@ export const ElasticSlider: React.FC<ElasticSliderProps> = ({
         className="flex items-center gap-4"
       >
         {leftIcon && (
-          <motion.span style={{ x: leftShift }} className="shrink-0 text-[#505A63]" aria-hidden="true">
+          <motion.span style={{ x: leftShift }} className="shrink-0 text-[#9AA4AE]" aria-hidden="true">
             {leftIcon}
           </motion.span>
         )}
@@ -142,9 +142,9 @@ export const ElasticSlider: React.FC<ElasticSliderProps> = ({
           onKeyDown={handleKeyDown}
           className="relative flex h-12 flex-1 cursor-grab touch-none items-center active:cursor-grabbing"
         >
-          <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[#DCE3E9]">
+          <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-white/12">
             <div
-              className="h-full rounded-full bg-[#D7262E] transition-[width] duration-150"
+              className="h-full rounded-full bg-gradient-to-r from-[#E5383B] to-[#FFD9A0] transition-[width] duration-150"
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -157,10 +157,10 @@ export const ElasticSlider: React.FC<ElasticSliderProps> = ({
                 <span
                   key={idx}
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#F5F8FA]"
+                  className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#13181E]"
                   style={{
                     left: `${notchPct}%`,
-                    backgroundColor: notchPct <= pct ? '#D7262E' : '#8E98A1',
+                    backgroundColor: notchPct <= pct ? '#FFD9A0' : '#4F5963',
                   }}
                 />
               );
@@ -169,13 +169,13 @@ export const ElasticSlider: React.FC<ElasticSliderProps> = ({
           {/* Active thumb */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#D7262E] bg-[#F5F8FA] shadow-sm transition-[left] duration-150"
+            className="pointer-events-none absolute top-1/2 h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#E5383B] bg-[#EEF1F4] shadow-[0_0_20px_-2px_rgba(229,56,59,0.8)] transition-[left] duration-150"
             style={{ left: `${pct}%` }}
           />
         </div>
 
         {rightIcon && (
-          <motion.span style={{ x: rightShift }} className="shrink-0 text-[#505A63]" aria-hidden="true">
+          <motion.span style={{ x: rightShift }} className="shrink-0 text-[#FFD9A0]" aria-hidden="true">
             {rightIcon}
           </motion.span>
         )}
@@ -191,10 +191,10 @@ export const ElasticSlider: React.FC<ElasticSliderProps> = ({
                 key={label}
                 type="button"
                 onClick={() => setValueSafe(val)}
-                className={`min-h-[44px] rounded-md px-2 py-1.5 text-center text-sm transition-colors ${
+                className={`min-h-[44px] rounded-lg px-2 py-1.5 text-center text-sm transition-colors ${
                   active
-                    ? 'font-semibold text-[#D7262E]'
-                    : 'text-[#505A63] hover:text-[#23272B]'
+                    ? 'bg-white/[0.06] font-semibold text-[#FFD9A0]'
+                    : 'text-[#8E98A1] hover:bg-white/[0.03] hover:text-[#EEF1F4]'
                 }`}
               >
                 {label}

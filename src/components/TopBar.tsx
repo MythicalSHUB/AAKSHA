@@ -49,29 +49,37 @@ export const TopBar: React.FC<TopBarProps> = ({
     0,
     NAV_ITEMS.findIndex((item) => item.id === currentScreen)
   );
+  const currentLabel = NAV_ITEMS[activeNavIndex]?.label ?? '';
 
   const headerClass = isLanding
     ? scrolled
       ? 'fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-[#0E1114]/82 text-[#EEF1F4] backdrop-blur-md transition-all duration-300'
       : 'fixed inset-x-0 top-0 z-40 border-b border-transparent bg-transparent text-[#EEF1F4] transition-all duration-300'
     : darkSurface
-      ? 'sticky top-0 z-30 border-b border-white/10 bg-[#1C2126] text-[#F5F8FA] transition-colors'
-      : 'sticky top-0 z-30 border-b border-[#CFD7DF] bg-[#E9EEF2]/95 text-[#23272B] transition-colors';
+      ? 'sticky top-0 z-40 border-b border-white/10 bg-[#0E1114]/88 text-[#EEF1F4] backdrop-blur-md transition-colors'
+      : 'sticky top-0 z-40 border-b border-[#CFD7DF] bg-[#E9EEF2]/95 text-[#23272B] backdrop-blur-md transition-colors';
 
   return (
     <header className={headerClass}>
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6 md:h-16">
         {/* Zone 1: Single wordmark */}
         <button
           type="button"
           onClick={() => onNavigate('landing')}
-          className="font-display min-h-[44px] shrink-0 whitespace-nowrap text-[19px] font-bold tracking-[-0.03em]"
+          className="font-display min-h-[44px] shrink-0 whitespace-nowrap text-[18px] font-bold tracking-[-0.03em] md:text-[19px]"
         >
           AAKSHA
         </button>
 
-        {/* Zone 2: React Bits GooeyNav with WebGL2 liquid metaball pill */}
-        <div className="no-scrollbar flex min-w-0 items-center justify-center overflow-x-auto md:overflow-visible">
+        {/* Zone 2 (Mobile): Clean centered screen title (navigation moves to ergonomic bottom bar) */}
+        {!isLanding && (
+          <span className="font-display truncate text-sm font-semibold tracking-tight text-[#C6CED6] md:hidden">
+            {currentLabel}
+          </span>
+        )}
+
+        {/* Zone 2 (Desktop): React Bits GooeyNav with WebGL2 liquid metaball pill */}
+        <div className="hidden min-w-0 items-center justify-center md:flex">
           <GooeyNav
             ariaLabel="Primary navigation"
             items={NAV_ITEMS.map((item) => ({ label: item.label }))}
@@ -100,7 +108,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           <button
             type="button"
             onClick={onOpenPrivacy}
-            className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+            aria-label="Open privacy and session controls"
+            className={`inline-flex min-h-[42px] min-w-[42px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors sm:px-3 ${
               useDarkTextScheme
                 ? 'border border-white/15 bg-white/8 text-[#EEF1F4] hover:bg-white/16'
                 : 'border border-[#CFD7DF] bg-white text-[#23272B] hover:border-[#23272B]'

@@ -2,7 +2,7 @@ import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'rea
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import { ArrowDown, Camera, Image as ImageIcon, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { ArrowDown, ArrowRight, Camera, Image as ImageIcon, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import {
   FIXED_PORTRAIT_URL,
   MODE_GALLERY_IMAGES,
@@ -13,7 +13,6 @@ import type { ShootingMode } from '../types';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 import ApertureLens2DSvg from '../components/ApertureLens2DSvg';
 import { LightRays } from '../components/reactbits/LightRays';
-import { SpotlightCard } from '../components/reactbits/SpotlightCard';
 import { StarBorder } from '../components/reactbits/StarBorder';
 import { TrueFocus } from '../components/reactbits/TrueFocus';
 import { ScrollFloat } from '../components/reactbits/ScrollFloat';
@@ -22,7 +21,6 @@ import { ScrollVelocity } from '../components/reactbits/ScrollVelocity';
 import { ScrollStack, ScrollStackItem } from '../components/reactbits/ScrollStack';
 import { FlexCarousel, type FlexCarouselItem } from '../components/reactbits/FlexCarousel';
 import { TiltedCard, TiltedCardLayer } from '../components/reactbits/TiltedCard';
-import { GooeyNav } from '../components/reactbits/GooeyNav';
 import { Crosshair } from '../components/reactbits/Crosshair';
 import { Magnet } from '../components/reactbits/Magnet';
 import { ClickSpark } from '../components/reactbits/ClickSpark';
@@ -53,6 +51,10 @@ interface FixStageCopy {
   heading: string;
   body: string;
   note: string;
+  metricLabel: string;
+  metricBefore: string;
+  metricAfter: string;
+  accent: string;
 }
 
 const FIX_STAGES: FixStageCopy[] = [
@@ -60,36 +62,56 @@ const FIX_STAGES: FixStageCopy[] = [
     id: 'light',
     label: 'Light',
     heading: 'Spot the backlight first',
-    body: 'The bright window sits directly behind her, forcing the phone meter to darken her face by nearly two stops.',
+    body: 'The bright doorway sits directly behind her, forcing the phone meter to underexpose her face by nearly two stops.',
     note: 'light is behind her',
+    metricLabel: 'Face exposure',
+    metricBefore: '-1.8 EV',
+    metricAfter: 'Balanced',
+    accent: '#FFD9A0',
   },
   {
     id: 'framing',
     label: 'Framing',
     heading: 'Shift off dead center',
-    body: 'Moving her onto the right third opens breathing room in the direction her shoulders face and clears the doorway edge.',
-    note: 'move her here',
+    body: 'Placing her on the right third opens breathing room in front of her shoulders and cleans up the doorway edge.',
+    note: 'move her to the right third',
+    metricLabel: 'Subject axis',
+    metricBefore: 'Centered',
+    metricAfter: 'Right third',
+    accent: '#E5383B',
   },
   {
     id: 'horizon',
     label: 'Horizon',
     heading: 'Catch the subtle tilt',
-    body: 'The café counter and window frame slant three degrees down to the right. Leveling locks the background architecture.',
+    body: 'The café counter and doorframe slant three degrees right. Leveling locks the background architecture straight.',
     note: 'level this, 3° off',
+    metricLabel: 'Frame tilt',
+    metricBefore: '+3.0°',
+    metricAfter: '0.0° level',
+    accent: '#EEF1F4',
   },
   {
     id: 'camera',
     label: 'Camera',
     heading: 'Step into the light',
-    body: 'Two steps left puts the window at 45° across her cheek. Dropping to chest height removes the downward phone distortion.',
+    body: 'Two steps left puts window light at 45° across her cheek. Dropping to chest height removes downward phone distortion.',
     note: 'step left, lower to chest height',
+    metricLabel: 'Camera move',
+    metricBefore: 'Eye level',
+    metricAfter: 'Chest height',
+    accent: '#E5383B',
   },
   {
     id: 'fixed',
     label: 'Fixed',
     heading: 'Same room, one minute later',
-    body: 'Level frame, balanced side light, clean eye catchlights. Drag the slider on the portrait to compare before and after.',
+    body: 'Level frame, soft 45° side light, clean eye catchlights. Drag the divider on the photo to compare before and after.',
     note: 'balanced side light',
+    metricLabel: 'Technique score',
+    metricBefore: '5.4 / 10',
+    metricAfter: '9.1 / 10',
+    accent: '#FFD9A0',
   },
 ];
 
@@ -463,335 +485,512 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
             }}
             className="relative z-10 mx-auto w-full max-w-6xl px-4 pb-8 pt-20 sm:px-6"
           >
-            <div className="mb-5 flex flex-col justify-between gap-3 sm:mb-7 md:flex-row md:items-end">
-              <div>
-                <h2 className="font-display text-3xl font-bold tracking-[-0.03em] text-[#EEF1F4] sm:text-5xl">
-                  Watch a shot get fixed
-                </h2>
-              </div>
-
-              {/* Interactive stage jump tabs powered by React Bits GooeyNav */}
-              <div className="overflow-visible">
-                <GooeyNav
-                  ariaLabel="Coaching stages"
-                  items={FIX_STAGES.map((stage) => ({ label: stage.label }))}
-                  activeIndex={activeStageIndex}
-                  onChange={(idx) => jumpToFixStage(idx)}
-                  theme="dark"
-                  color="#E5383B"
-                  activeTextColor="#FFFFFF"
-                  colors={['#E5383B', '#FFD9A0']}
-                  size="sm"
-                  frame={true}
-                  particleCount={12}
-                  spread={44}
-                  animationTime={500}
-                  gooeyness={0.5}
-                  wobble={0.45}
-                  hoverEffect={true}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-12 lg:gap-12">
-              {/* Center portrait frame with SVG grease-pencil scrub & draggable before/after slider */}
-              <div className="lg:col-span-7">
-                <div
-                  ref={compareBoxRef}
-                  onPointerDown={(e) => {
-                    if (!showInteractiveCompare) return;
-                    draggingSliderRef.current = true;
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    updateCompareFromClientX(e.clientX);
-                  }}
-                  onPointerMove={(e) => {
-                    if (!draggingSliderRef.current || !showInteractiveCompare) return;
-                    updateCompareFromClientX(e.clientX);
-                  }}
-                  onPointerUp={() => {
-                    draggingSliderRef.current = false;
-                  }}
-                  className={`relative mx-auto aspect-[3/4] max-h-[64vh] w-full max-w-[420px] overflow-hidden rounded-lg border border-white/15 bg-[#14181D] shadow-[0_32px_80px_-30px_rgba(0,0,0,0.92)] ${
-                    showInteractiveCompare ? 'cursor-ew-resize select-none' : ''
-                  }`}
-                >
-                  {/* Original backlit portrait (rotates level + crops during transform) */}
-                  <div
-                    className="absolute inset-0 overflow-hidden"
-                    style={{
-                      transform: showInteractiveCompare
-                        ? 'none'
-                        : `rotate(${(transformT * 3).toFixed(2)}deg) scale(${(1 + transformT * 0.08).toFixed(3)}) translateX(${(transformT * 2.5).toFixed(2)}%)`,
-                      transformOrigin: 'center center',
-                    }}
-                  >
-                    <img
-                      src={SAMPLE_PHOTOS[0].url}
-                      alt="Backlit doorway portrait before coaching"
-                      draggable={false}
-                      className="h-full w-full object-cover"
-                    />
+            <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-12">
+              {/* LEFT (6 cols): Calibrated Optical Contact-Sheet Mount */}
+              <div className="lg:col-span-6">
+                <div className="mx-auto max-w-[440px] rounded-2xl border border-white/12 bg-[#0E1217]/95 p-3 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.95)] sm:p-4">
+                  {/* Contact-sheet optical telemetry bar */}
+                  <div className="mb-2.5 flex items-center justify-between text-[11px] font-medium tabular-nums text-[#8E98A1]">
+                    <span className="flex items-center gap-2 text-[#EEF1F4]">
+                      <span className="font-mono text-[#FFD9A0]">
+                        {showInteractiveCompare ? '01A ↔ 01B' : '01A'}
+                      </span>
+                      <span className="text-white/25">·</span>
+                      <span>50mm f/1.4</span>
+                    </span>
+                    <span className="font-mono text-[#B8C2CC]">
+                      {activeStage.metricLabel}:{' '}
+                      <span style={{ color: activeStage.accent }}>
+                        {showInteractiveCompare ? activeStage.metricAfter : activeStage.metricBefore}
+                      </span>
+                    </span>
                   </div>
 
-                  {/* Fixed side-lit portrait: crossfades in during transform, then becomes right side of slider */}
+                  {/* Portrait Optical Stage */}
                   <div
-                    className="absolute inset-0 overflow-hidden"
-                    style={{
-                      opacity: showInteractiveCompare ? 1 : transformT,
-                      clipPath: showInteractiveCompare
-                        ? `inset(0 0 0 ${compareSlider.toFixed(2)}%)`
-                        : 'none',
+                    ref={compareBoxRef}
+                    onPointerDown={(e) => {
+                      if (!showInteractiveCompare) return;
+                      draggingSliderRef.current = true;
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      updateCompareFromClientX(e.clientX);
                     }}
+                    onPointerMove={(e) => {
+                      if (!draggingSliderRef.current || !showInteractiveCompare) return;
+                      updateCompareFromClientX(e.clientX);
+                    }}
+                    onPointerUp={() => {
+                      draggingSliderRef.current = false;
+                    }}
+                    className={`relative aspect-[3/4] max-h-[58vh] w-full overflow-hidden rounded-lg bg-[#080A0D] ring-1 ring-white/10 ${
+                      showInteractiveCompare ? 'cursor-ew-resize select-none' : ''
+                    }`}
                   >
-                    <img
-                      src={FIXED_PORTRAIT_URL}
-                      alt="Fixed side-lit portrait after following AAKSHA marks"
-                      draggable={false}
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-
-                  {/* Scrubbed SVG Grease-Pencil Marks (stages a, b, c, d) */}
-                  {marksFade > 0.01 && (
-                    <svg
-                      viewBox="0 0 100 133"
-                      className="pointer-events-none absolute inset-0 h-full w-full"
-                      style={{ opacity: marksFade }}
-                      aria-hidden="true"
+                    {/* Original backlit portrait (subtly levels & reframes as transform completes) */}
+                    <div
+                      className="absolute inset-0 overflow-hidden"
+                      style={{
+                        transform: showInteractiveCompare
+                          ? 'none'
+                          : `rotate(${(transformT * 3).toFixed(2)}deg) scale(${(1 + transformT * 0.08).toFixed(3)}) translateX(${(transformT * 2.5).toFixed(2)}%)`,
+                        transformOrigin: 'center center',
+                      }}
                     >
-                      {/* Rule-of-thirds grid fading in at Stage b (Framing) */}
-                      <g opacity={clamp01((fixProgress - 0.22) / 0.1) * 0.55}>
-                        <line x1="33.3" y1="0" x2="33.3" y2="133" stroke="#FFD9A0" strokeWidth="0.35" strokeDasharray="2 2" />
-                        <line x1="66.7" y1="0" x2="66.7" y2="133" stroke="#FFD9A0" strokeWidth="0.35" strokeDasharray="2 2" />
-                        <line x1="0" y1="44.3" x2="100" y2="44.3" stroke="#FFD9A0" strokeWidth="0.35" strokeDasharray="2 2" />
-                        <line x1="0" y1="88.6" x2="100" y2="88.6" stroke="#FFD9A0" strokeWidth="0.35" strokeDasharray="2 2" />
-                      </g>
+                      <img
+                        src={SAMPLE_PHOTOS[0].url}
+                        alt="Backlit doorway portrait before coaching"
+                        draggable={false}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
 
-                      {/* a. Light */}
-                      {lightStroke > 0.01 && (
-                        <g>
-                          <path
-                            d="M78 14 C72 22, 65 28, 56 35"
-                            fill="none"
-                            stroke="#E5383B"
-                            strokeWidth="1.6"
-                            strokeLinecap="round"
-                            strokeDasharray="48"
-                            strokeDashoffset={48 * (1 - lightStroke)}
-                          />
-                          {lightStroke > 0.72 && (
-                            <path
-                              d="M55 29 L55 36 L62 35"
-                              fill="none"
-                              stroke="#E5383B"
-                              strokeWidth="1.6"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          )}
-                          <text
-                            x="62"
-                            y="12"
-                            textAnchor="middle"
-                            fill="#E5383B"
-                            fontSize="5.4"
-                            className="font-hand grease-note-dark-halo"
-                            opacity={clamp01((lightStroke - 0.28) / 0.45)}
-                          >
-                            light is behind her
-                          </text>
-                        </g>
-                      )}
+                    {/* Fixed side-lit portrait: crossfades in during transform, then becomes right side of split compare */}
+                    <div
+                      className="absolute inset-0 overflow-hidden"
+                      style={{
+                        opacity: showInteractiveCompare ? 1 : transformT,
+                        clipPath: showInteractiveCompare
+                          ? `inset(0 0 0 ${compareSlider.toFixed(2)}%)`
+                          : 'none',
+                      }}
+                    >
+                      <img
+                        src={FIXED_PORTRAIT_URL}
+                        alt="Fixed side-lit portrait after following AAKSHA marks"
+                        draggable={false}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
 
-                      {/* b. Framing */}
-                      {frameStroke > 0.01 && (
-                        <g>
-                          <ellipse
-                            cx="46"
-                            cy="49"
-                            rx="16"
-                            ry="20"
-                            fill="none"
-                            stroke="#E5383B"
-                            strokeWidth="1.5"
-                            strokeLinecap="round"
-                            strokeDasharray="116"
-                            strokeDashoffset={116 * (1 - frameStroke)}
-                          />
-                          <path
-                            d="M62 49 Q70 46 75 48"
-                            fill="none"
-                            stroke="#E5383B"
-                            strokeWidth="1.5"
-                            strokeLinecap="round"
-                            strokeDasharray="28"
-                            strokeDashoffset={28 * (1 - clamp01((frameStroke - 0.35) / 0.65))}
-                          />
-                          {frameStroke > 0.85 && (
-                            <path
-                              d="M71 44 L76 48 L71 52"
-                              fill="none"
-                              stroke="#E5383B"
-                              strokeWidth="1.5"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          )}
-                          <text
-                            x="76"
-                            y="41"
-                            textAnchor="middle"
-                            fill="#E5383B"
-                            fontSize="5.4"
-                            className="font-hand grease-note-dark-halo"
-                            opacity={clamp01((frameStroke - 0.4) / 0.45)}
-                          >
-                            move her here
-                          </text>
-                        </g>
-                      )}
-
-                      {/* c. Horizon */}
-                      {horizonStroke > 0.01 && (
-                        <g>
-                          <line
-                            x1="7"
-                            y1="86"
-                            x2="93"
-                            y2="81"
-                            stroke="#E5383B"
-                            strokeWidth="1.5"
-                            strokeLinecap="round"
-                            strokeDasharray="92"
-                            strokeDashoffset={92 * (1 - horizonStroke)}
-                          />
-                          <text
-                            x="50"
-                            y="77"
-                            textAnchor="middle"
-                            fill="#E5383B"
-                            fontSize="5.4"
-                            className="font-hand grease-note-dark-halo"
-                            opacity={clamp01((horizonStroke - 0.35) / 0.45)}
-                          >
-                            level this, 3° off
-                          </text>
-                        </g>
-                      )}
-
-                      {/* d. Camera */}
-                      {cameraStroke > 0.01 && (
-                        <g>
-                          <path
-                            d="M42 114 L22 114 L22 124"
-                            fill="none"
-                            stroke="#E5383B"
-                            strokeWidth="1.6"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeDasharray="36"
-                            strokeDashoffset={36 * (1 - cameraStroke)}
-                          />
-                          {cameraStroke > 0.78 && (
-                            <path
-                              d="M18 120 L22 125 L26 120"
-                              fill="none"
-                              stroke="#E5383B"
-                              strokeWidth="1.6"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          )}
-                          <text
-                            x="54"
-                            y="123"
-                            textAnchor="middle"
-                            fill="#E5383B"
-                            fontSize="5.4"
-                            className="font-hand grease-note-dark-halo"
-                            opacity={clamp01((cameraStroke - 0.3) / 0.45)}
-                          >
-                            step left, lower to chest height
-                          </text>
-                        </g>
-                      )}
-                    </svg>
-                  )}
-
-                  {/* Draggable Before/After Handle */}
-                  {showInteractiveCompare && (
-                    <>
-                      <div
-                        style={{ left: `${compareSlider.toFixed(2)}%` }}
-                        className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-[#EEF1F4] shadow-[0_0_16px_rgba(0,0,0,0.9)]"
+                    {/* Precision Layered SVG Coaching Marks (zero chunky text halos) */}
+                    {marksFade > 0.01 && (
+                      <svg
+                        viewBox="0 0 100 133"
+                        className="pointer-events-none absolute inset-0 h-full w-full"
+                        style={{ opacity: marksFade }}
                         aria-hidden="true"
                       >
-                        <div className="absolute left-1/2 top-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/60 bg-[#0E1114]/92 text-[#EEF1F4] shadow-lg">
-                          <SlidersHorizontal className="h-4 w-4" />
+                        <defs>
+                          <radialGradient id="fix-backlight-glow" cx="50%" cy="14%" r="42%">
+                            <stop offset="0%" stopColor="#FFD9A0" stopOpacity="0.48" />
+                            <stop offset="60%" stopColor="#FFD9A0" stopOpacity="0.12" />
+                            <stop offset="100%" stopColor="#FFD9A0" stopOpacity="0" />
+                          </radialGradient>
+                        </defs>
+
+                        {/* Delicate optical corner ticks */}
+                        <g stroke="#FFFFFF" strokeOpacity="0.32" strokeWidth="0.35" fill="none">
+                          <path d="M 4 10 L 4 4 L 10 4" />
+                          <path d="M 90 4 L 96 4 L 96 10" />
+                          <path d="M 4 123 L 4 129 L 10 129" />
+                          <path d="M 90 129 L 96 129 L 96 123" />
+                        </g>
+
+                        {/* Stage 1: Backlight rays & warm highlight zone (Warm Gold) */}
+                        {lightStroke > 0.01 && (
+                          <g opacity={activeStageIndex === 0 ? 1 : 0.28}>
+                            <rect
+                              x="0"
+                              y="0"
+                              width="100"
+                              height="70"
+                              fill="url(#fix-backlight-glow)"
+                              opacity={lightStroke}
+                            />
+                            {/* Backlight origin ring at top doorway */}
+                            <circle
+                              cx="52"
+                              cy="14"
+                              r="4.2"
+                              fill="#0A0C0F"
+                              fillOpacity="0.35"
+                              stroke="#FFD9A0"
+                              strokeWidth="0.9"
+                              strokeDasharray="2.2 1.4"
+                              opacity={lightStroke}
+                            />
+                            <circle cx="52" cy="14" r="1.4" fill="#FFD9A0" opacity={lightStroke} />
+
+                            {/* Curved backlight arrow pointing onto the back of her head */}
+                            <path
+                              d="M 52 19 C 56 26, 55 31, 51 37"
+                              fill="none"
+                              stroke="#0A0C0F"
+                              strokeOpacity="0.5"
+                              strokeWidth="2.1"
+                              strokeLinecap="round"
+                              strokeDasharray="24"
+                              strokeDashoffset={24 * (1 - lightStroke)}
+                            />
+                            <path
+                              d="M 52 19 C 56 26, 55 31, 51 37"
+                              fill="none"
+                              stroke="#FFD9A0"
+                              strokeWidth="1.15"
+                              strokeLinecap="round"
+                              strokeDasharray="24"
+                              strokeDashoffset={24 * (1 - lightStroke)}
+                            />
+                            {lightStroke > 0.72 && (
+                              <path
+                                d="M 48.2 33.6 L 50.8 37.6 L 54.4 34.6"
+                                fill="none"
+                                stroke="#FFD9A0"
+                                strokeWidth="1.15"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            )}
+                          </g>
+                        )}
+
+                        {/* Stage 2: Rule-of-thirds grid, subject contour & shift arrow (Grease-Pencil Red) */}
+                        {frameStroke > 0.01 && (
+                          <g opacity={activeStageIndex === 1 ? 1 : 0.25}>
+                            {/* Subtle thirds grid */}
+                            <g stroke="#FFD9A0" strokeOpacity="0.4" strokeWidth="0.32" strokeDasharray="1.8 2">
+                              <line x1="33.3" y1="0" x2="33.3" y2="133" />
+                              <line x1="66.7" y1="0" x2="66.7" y2="133" />
+                              <line x1="0" y1="44.3" x2="100" y2="44.3" />
+                              <line x1="0" y1="88.6" x2="100" y2="88.6" />
+                            </g>
+
+                            {/* Subject halo ellipse */}
+                            <ellipse
+                              cx="47"
+                              cy="55"
+                              rx="16"
+                              ry="20"
+                              fill="none"
+                              stroke="#0A0C0F"
+                              strokeOpacity="0.42"
+                              strokeWidth="2.1"
+                              strokeDasharray="116"
+                              strokeDashoffset={116 * (1 - frameStroke)}
+                            />
+                            <ellipse
+                              cx="47"
+                              cy="55"
+                              rx="16"
+                              ry="20"
+                              fill="none"
+                              stroke="#E5383B"
+                              strokeWidth="1.2"
+                              strokeLinecap="round"
+                              strokeDasharray="116"
+                              strokeDashoffset={116 * (1 - frameStroke)}
+                            />
+
+                            {/* Shift arrow to right-third intersection */}
+                            <path
+                              d="M 55 52 Q 61 45 66.7 45"
+                              fill="none"
+                              stroke="#E5383B"
+                              strokeWidth="1.25"
+                              strokeLinecap="round"
+                              strokeDasharray="24"
+                              strokeDashoffset={24 * (1 - clamp01((frameStroke - 0.35) / 0.65))}
+                            />
+                            {frameStroke > 0.82 && (
+                              <>
+                                <circle
+                                  cx="66.7"
+                                  cy="44.3"
+                                  r="2.4"
+                                  fill="#E5383B"
+                                  stroke="#FFFFFF"
+                                  strokeWidth="0.7"
+                                />
+                              </>
+                            )}
+                          </g>
+                        )}
+
+                        {/* Stage 3: True level dashed line vs 3° tilted horizon */}
+                        {horizonStroke > 0.01 && (
+                          <g opacity={activeStageIndex === 2 ? 1 : 0.25}>
+                            <line
+                              x1="8"
+                              y1="78"
+                              x2="92"
+                              y2="78"
+                              stroke="#FFFFFF"
+                              strokeOpacity="0.85"
+                              strokeWidth="0.65"
+                              strokeDasharray="2.5 2"
+                            />
+                            <line
+                              x1="8"
+                              y1="80.8"
+                              x2="92"
+                              y2="75.2"
+                              stroke="#E5383B"
+                              strokeWidth="1.25"
+                              strokeLinecap="round"
+                              strokeDasharray="90"
+                              strokeDashoffset={90 * (1 - horizonStroke)}
+                            />
+                            <circle
+                              cx="50"
+                              cy="78"
+                              r="1.6"
+                              fill="#FFFFFF"
+                              stroke="#0A0C0F"
+                              strokeWidth="0.6"
+                            />
+                          </g>
+                        )}
+
+                        {/* Stage 4: Camera physical step-left + lower height path */}
+                        {cameraStroke > 0.01 && (
+                          <g opacity={activeStageIndex === 3 ? 1 : 0.25}>
+                            <path
+                              d="M 54 96 L 26 96 L 26 108"
+                              fill="none"
+                              stroke="#0A0C0F"
+                              strokeOpacity="0.45"
+                              strokeWidth="2.2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeDasharray="44"
+                              strokeDashoffset={44 * (1 - cameraStroke)}
+                            />
+                            <path
+                              d="M 54 96 L 26 96 L 26 108"
+                              fill="none"
+                              stroke="#E5383B"
+                              strokeWidth="1.25"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeDasharray="44"
+                              strokeDashoffset={44 * (1 - cameraStroke)}
+                            />
+                            {cameraStroke > 0.78 && (
+                              <path
+                                d="M 22.8 104.5 L 26 108.5 L 29.2 104.5"
+                                fill="none"
+                                stroke="#E5383B"
+                                strokeWidth="1.25"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            )}
+                          </g>
+                        )}
+                      </svg>
+                    )}
+
+                    {/* Crisp Frosted China-Marker Coach Callout anchored cleanly at bottom (zero ugly black SVG stroke!) */}
+                    {!showInteractiveCompare && (
+                      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10">
+                        <div className="flex items-center justify-between gap-3 rounded-lg border border-white/15 bg-[#0A0D11]/88 px-3.5 py-2.5 shadow-xl backdrop-blur-md">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#96A0AA]">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full"
+                                style={{ backgroundColor: activeStage.accent }}
+                                aria-hidden="true"
+                              />
+                              <span>
+                                0{activeStageIndex + 1} · {activeStage.label}
+                              </span>
+                            </div>
+                            <p className="font-hand mt-0.5 truncate text-lg font-bold leading-snug text-[#EEF1F4]">
+                              “{activeStage.note}”
+                            </p>
+                          </div>
+                          <span className="shrink-0 font-mono text-[11px] font-semibold tabular-nums text-[#FFD9A0]">
+                            {activeStage.metricBefore}
+                          </span>
                         </div>
                       </div>
-                      <span className="pointer-events-none absolute left-3 top-3 rounded bg-[#0E1114]/82 px-2.5 py-1 text-xs font-medium text-[#EEF1F4]">
-                        Before
-                      </span>
-                      <span className="pointer-events-none absolute right-3 top-3 rounded bg-[#E5383B] px-2.5 py-1 text-xs font-medium text-white">
-                        After
-                      </span>
-                    </>
+                    )}
+
+                    {/* Draggable Before/After Split Handle (Stage 5) */}
+                    {showInteractiveCompare && (
+                      <>
+                        <div
+                          style={{ left: `${compareSlider.toFixed(2)}%` }}
+                          className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-[#EEF1F4] shadow-[0_0_16px_rgba(0,0,0,0.9)]"
+                          aria-hidden="true"
+                        >
+                          <div className="absolute left-1/2 top-1/2 flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/60 bg-[#0E1114]/92 text-[#EEF1F4] shadow-lg">
+                            <SlidersHorizontal className="h-4 w-4" />
+                          </div>
+                        </div>
+                        <span className="pointer-events-none absolute left-3 top-3 rounded bg-[#0E1114]/84 px-2.5 py-1 text-[11px] font-semibold text-[#EEF1F4] backdrop-blur-sm">
+                          Before · Backlit
+                        </span>
+                        <span className="pointer-events-none absolute right-3 top-3 rounded bg-[#E5383B] px-2.5 py-1 text-[11px] font-semibold text-white">
+                          After · Side-lit
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Bottom bar: scrub slider on Step 5 OR sleek continuous progress hairline */}
+                  {showInteractiveCompare ? (
+                    <div className="mt-3 flex items-center gap-3 px-1">
+                      <span className="text-[11px] font-medium text-[#8E98A1]">Before</span>
+                      <input
+                        type="range"
+                        min={5}
+                        max={95}
+                        value={Math.round(compareSlider)}
+                        onChange={(e) => setCompareSlider(Number(e.target.value))}
+                        aria-label="Compare before and after portrait"
+                        className="h-1.5 flex-1 cursor-pointer accent-[#E5383B]"
+                      />
+                      <span className="text-[11px] font-medium text-[#FFD9A0]">After</span>
+                    </div>
+                  ) : (
+                    <div className="mt-3 flex items-center gap-2 px-1">
+                      {FIX_STAGES.map((stage, idx) => {
+                        const isDone = idx < activeStageIndex;
+                        const isCurrent = idx === activeStageIndex;
+                        return (
+                          <button
+                            key={stage.id}
+                            type="button"
+                            onClick={() => jumpToFixStage(idx)}
+                            aria-label={`Jump to step ${idx + 1}: ${stage.label}`}
+                            className="group relative h-2 flex-1 py-0.5"
+                          >
+                            <span
+                              className={`block h-[3px] w-full rounded-full transition-colors ${
+                                isCurrent
+                                  ? 'bg-[#E5383B]'
+                                  : isDone
+                                    ? 'bg-[#FFD9A0]/60'
+                                    : 'bg-white/12 group-hover:bg-white/25'
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
-
-                {showInteractiveCompare && (
-                  <div className="mx-auto mt-3 flex max-w-[420px] items-center gap-3">
-                    <span className="text-xs text-[#96A0AA]">Before</span>
-                    <input
-                      type="range"
-                      min={5}
-                      max={95}
-                      value={Math.round(compareSlider)}
-                      onChange={(e) => setCompareSlider(Number(e.target.value))}
-                      aria-label="Compare before and after portrait"
-                      className="h-1.5 flex-1 cursor-pointer accent-[#E5383B]"
-                    />
-                    <span className="text-xs text-[#FFD9A0]">After</span>
-                  </div>
-                )}
               </div>
 
-              {/* Swapping editorial caption panel with React Bits SpotlightCard hover */}
-              <div className="lg:col-span-5">
-                <SpotlightCard
-                  spotlightColor="rgba(255, 217, 160, 0.14)"
-                  className="rounded-lg border border-white/14 bg-[#14181D] p-6 transition-colors duration-300 hover:border-white/25 sm:p-8"
-                >
-                  <div className="flex items-center justify-between text-xs text-[#96A0AA]">
-                    <span className="font-mono text-[#FFD9A0]">
-                      0{activeStageIndex + 1} / 0{FIX_STAGES.length}
-                    </span>
-                    <span>{activeStage.label}</span>
-                  </div>
-
-                  <div className="mt-3 h-[2px] w-full overflow-hidden rounded-full bg-white/10">
-                    <div
-                      className="h-full bg-[#E5383B]"
-                      style={{ width: `${Math.round(fixProgress * 100)}%` }}
-                    />
-                  </div>
-
-                  <h3 className="font-display mt-6 text-2xl font-bold text-[#EEF1F4] sm:text-3xl">
-                    {activeStage.heading}
-                  </h3>
-
-                  <p className="mt-3 text-base leading-relaxed text-[#B6C0CA]">
-                    {activeStage.body}
-                  </p>
-
-                  <div className="mt-6 border-t border-white/10 pt-5">
-                    <span className="block text-xs text-[#96A0AA]">Grease-pencil note</span>
-                    <p className="font-hand mt-1 text-2xl text-[#E5383B]">
-                      “{activeStage.note}”
+              {/* RIGHT (6 cols): Editorial Header + Interactive 5-Step Storyboard Rail */}
+              <div className="flex flex-col justify-center lg:col-span-6">
+                <div className="mb-5 flex items-baseline justify-between gap-4">
+                  <div>
+                    <h2 className="font-display text-3xl font-bold tracking-[-0.03em] text-[#EEF1F4] sm:text-4xl lg:text-[42px]">
+                      Watch a shot get fixed
+                    </h2>
+                    <p className="mt-1.5 text-sm text-[#96A0AA]">
+                      Scroll or select any step to see how four concrete moves rescue a backlit frame.
                     </p>
                   </div>
-                </SpotlightCard>
+                  <span className="hidden shrink-0 font-mono text-xs tabular-nums text-[#FFD9A0] sm:inline">
+                    0{activeStageIndex + 1} / 0{FIX_STAGES.length}
+                  </span>
+                </div>
+
+                {/* Hairline-divided interactive 5-step storyboard */}
+                <div
+                  role="tablist"
+                  aria-label="Coaching breakdown steps"
+                  className="divide-y divide-white/10 border-y border-white/10"
+                >
+                  {FIX_STAGES.map((stage, idx) => {
+                    const isActive = idx === activeStageIndex;
+                    const isPast = idx < activeStageIndex;
+                    return (
+                      <button
+                        key={stage.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        onClick={() => jumpToFixStage(idx)}
+                        className={`group relative block w-full text-left transition-colors ${
+                          isActive
+                            ? 'bg-white/[0.045] px-4 py-4 sm:px-5 sm:py-5'
+                            : 'px-4 py-3 hover:bg-white/[0.025] sm:px-5'
+                        }`}
+                      >
+                        {/* Active progress rail */}
+                        <span
+                          aria-hidden="true"
+                          className="absolute inset-y-0 left-0 w-[2.5px] transition-opacity duration-200"
+                          style={{
+                            backgroundColor: stage.accent,
+                            opacity: isActive ? 1 : 0,
+                          }}
+                        />
+
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-baseline gap-3 min-w-0">
+                            <span
+                              className={`font-mono text-xs tabular-nums ${
+                                isActive
+                                  ? 'font-semibold text-[#FFD9A0]'
+                                  : isPast
+                                    ? 'text-[#EEF1F4]/60'
+                                    : 'text-[#6F7982]'
+                              }`}
+                            >
+                              0{idx + 1}
+                            </span>
+                            <span
+                              className={`font-display truncate transition-colors ${
+                                isActive
+                                  ? 'text-lg font-bold text-[#EEF1F4] sm:text-xl'
+                                  : 'text-sm font-semibold text-[#96A0AA] group-hover:text-[#EEF1F4]'
+                              }`}
+                            >
+                              {isActive ? stage.heading : `${stage.label} — ${stage.heading}`}
+                            </span>
+                          </div>
+
+                          <span
+                            className={`shrink-0 font-mono text-[11px] tabular-nums ${
+                              isActive ? 'text-[#EEF1F4]' : 'text-[#6F7982]'
+                            }`}
+                          >
+                            {isActive ? stage.label : stage.metricAfter}
+                          </span>
+                        </div>
+
+                        {isActive && (
+                          <div className="mt-2.5 pl-7">
+                            <p className="text-sm leading-relaxed text-[#B8C2CC]">{stage.body}</p>
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-white/8 pt-3 text-xs">
+                              <span className="font-hand text-base text-[#FFD9A0]">
+                                “{stage.note}”
+                              </span>
+                              <span className="font-mono text-[11px] tabular-nums text-[#8E98A1]">
+                                {stage.metricBefore}{' '}
+                                <span className="mx-1 text-[#E5383B]">→</span>
+                                <span className="font-semibold text-[#EEF1F4]">
+                                  {stage.metricAfter}
+                                </span>
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Direct jump from story to live camera */}
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={onOpenCamera}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#E5383B] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#CF2D30]"
+                  >
+                    <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Try this on your own shot</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <span className="text-xs text-[#6F7982]">
+                    Keep scrolling to step through all 5 fixes
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -1114,7 +1313,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
         </div>
 
         {/* Full edge-to-edge 100vw FlexCarousel driven by page scroll + drag */}
-        <div className="relative h-[480px] w-full sm:h-[580px]">
+        <div className="relative h-[410px] w-full sm:h-[580px]">
           <FlexCarousel
             items={flexCarouselItems}
             preset="liquid"
@@ -1171,7 +1370,7 @@ export const LandingScreen: React.FC<LandingScreenProps> = ({
       {/* ================================================================= */}
       {/* SECTION 7: Final Call to Action over Lightfall                    */}
       {/* ================================================================= */}
-      <section className="relative z-10 overflow-hidden border-t border-white/10 bg-[#07090C]/72 px-4 py-24 sm:px-6 sm:py-32">
+      <section className="relative z-10 overflow-hidden border-t border-white/10 bg-[#07090C]/72 px-4 pb-28 pt-20 sm:px-6 sm:py-32">
 
         <div className="relative z-10 mx-auto max-w-4xl text-center">
           <ScrollFloat

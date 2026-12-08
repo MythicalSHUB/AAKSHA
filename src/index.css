@@ -21,8 +21,8 @@
 
   html {
     font-family: var(--font-body);
-    background-color: var(--color-lightbox);
-    color: var(--color-ink);
+    background-color: #0E1114;
+    color: #EEF1F4;
     scroll-behavior: smooth;
   }
 

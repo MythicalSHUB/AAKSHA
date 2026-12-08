@@ -513,14 +513,14 @@ export const GreasePencilOverlay: React.FC<GreasePencilOverlayProps> = ({
                     top: `${pin.yPct}%`,
                     opacity: isDimmed ? 0.28 : 1,
                   }}
-                  className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-semibold tracking-tight shadow-lg backdrop-blur-md transition-all duration-200 hover:scale-105 ${
+                  className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 flex items-center gap-1.5 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-tight shadow-lg backdrop-blur-md transition-all duration-200 hover:scale-105 sm:px-2 sm:py-1 sm:text-[11px] ${
                     isSelected
                       ? 'border-white bg-[#0A0C0F]/95 text-white ring-2 ring-white/25'
                       : 'border-white/20 bg-[#0A0C0F]/82 text-[#EEF1F4] hover:border-white/50'
                   }`}
                 >
                   <span className={`h-2 w-2 shrink-0 rounded-full ${dotColor}`} aria-hidden="true" />
-                  <span className="max-w-[140px] truncate">{pin.label}</span>
+                  <span className="max-w-[104px] truncate sm:max-w-[140px]">{pin.label}</span>
                 </button>
               );
             })}
@@ -529,15 +529,15 @@ export const GreasePencilOverlay: React.FC<GreasePencilOverlayProps> = ({
 
         {/* Focused single-category coaching note anchored cleanly at bottom edge */}
         {focusedCallout && (
-          <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 z-10 flex justify-center sm:inset-x-4 sm:bottom-3.5">
-            <div className="max-w-md rounded-lg border border-white/15 bg-[#0A0C0F]/92 px-3.5 py-2.5 text-left shadow-xl backdrop-blur-md">
+          <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex justify-center sm:inset-x-4 sm:bottom-3.5">
+            <div className="max-w-md rounded-lg border border-white/15 bg-[#0A0C0F]/92 px-3 py-2 text-left shadow-xl backdrop-blur-md sm:px-3.5 sm:py-2.5">
               <div
-                className="text-[11px] font-semibold"
+                className="text-[10px] font-semibold sm:text-[11px]"
                 style={{ color: focusedCallout.accent }}
               >
                 {focusedCallout.eyebrow}
               </div>
-              <p className="font-hand mt-0.5 text-base font-bold leading-snug text-[#EEF1F4] sm:text-lg">
+              <p className="font-hand mt-0.5 text-sm font-bold leading-snug text-[#EEF1F4] sm:text-lg">
                 {focusedCallout.text}
               </p>
             </div>
