@@ -40,8 +40,28 @@ export interface LightRaysProps {
   style?: React.CSSProperties;
 }
 
-const PIXEL_BUDGET = 2.4e6;
+const PIXEL_BUDGET = 0.65e6;
 const MAX_PULSES = 4;
+const MIN_FRAME_MS = 32;
+
+const CSS_ORIGINS: Record<RaysOrigin, string> = {
+  'top-left': '0% 0%',
+  'top-center': '50% -10%',
+  'top-right': '100% 0%',
+  left: '0% 50%',
+  right: '100% 50%',
+  'bottom-left': '0% 100%',
+  'bottom-center': '50% 110%',
+  'bottom-right': '100% 100%',
+};
+
+function isLightweightDevice(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.innerWidth < 768 ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+  );
+}
 
 const ORIGINS: Record<RaysOrigin, { anchor: [number, number]; dir: [number, number] }> = {
   'top-left': { anchor: [0, -0.2], dir: [0, 1] },
@@ -292,7 +312,7 @@ export const LightRays: React.FC<LightRaysProps> = ({
   intro = true,
   lightMode = false,
   opacity = 1,
-  maxDevicePixelRatio = 2,
+  maxDevicePixelRatio = 1.25,
   className = '',
   style,
 }) => {
@@ -300,10 +320,19 @@ export const LightRays: React.FC<LightRaysProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wakeRef = useRef<(() => void) | null>(null);
   const [generation, setGeneration] = useState(0);
+  const [lightweight, setLightweight] = useState<boolean>(() => isLightweightDevice());
+
+  useEffect(() => {
+    const onResize = () => setLightweight(isLightweightDevice());
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const parsedColor = parseColor(raysColor) || ([1, 1, 1] as [number, number, number]);
 
   const settings = {
     origin: ORIGINS[raysOrigin] || ORIGINS['top-center'],
-    color: parseColor(raysColor) || ([1, 1, 1] as [number, number, number]),
+    color: parsedColor,
     speed: Math.max(0, raysSpeed),
     spread: Math.max(0.001, lightSpread),
     length: Math.max(0.01, rayLength),
@@ -326,16 +355,19 @@ export const LightRays: React.FC<LightRaysProps> = ({
     intro,
     light: lightMode,
     opacity: clamp(opacity, 0, 1),
-    maxRatio: clamp(maxDevicePixelRatio, 0.5, 3),
+    maxRatio: clamp(maxDevicePixelRatio, 0.5, 2),
   };
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+
+  const interactivePointer = followMouse || cursorShadow || clickPulse;
 
   useEffect(() => {
     wakeRef.current?.();
   });
 
   useEffect(() => {
+    if (lightweight) return;
     const container = containerRef.current;
     const canvas = canvasRef.current;
     if (!container || !canvas) return;
@@ -346,7 +378,7 @@ export const LightRays: React.FC<LightRaysProps> = ({
       antialias: false,
       depth: false,
       stencil: false,
-      powerPreference: 'high-performance',
+      powerPreference: 'low-power',
     });
     const shader = gl ? link(gl) : null;
     if (!gl || !shader) return;
@@ -363,6 +395,7 @@ export const LightRays: React.FC<LightRaysProps> = ({
     let opening = settingsRef.current.intro && !reduced && generation === 0 ? 0 : 1;
     let raf = 0;
     let last = 0;
+    let lastDraw = 0;
     let visible = true;
     let pageVisible = document.visibilityState !== 'hidden';
     let lost = false;
@@ -374,7 +407,7 @@ export const LightRays: React.FC<LightRaysProps> = ({
       const cssWidth = Math.max(1, rect.width);
       const cssHeight = Math.max(1, rect.height);
       const detail = s.density * (0.35 + 0.65 * s.sharpness);
-      const sampling = Math.max(clamp(0.35 + 0.3 * detail, 0.5, 2), s.noise > 0 ? 1 : 0);
+      const sampling = Math.max(clamp(0.35 + 0.3 * detail, 0.5, 1.5), s.noise > 0 ? 1 : 0);
       const ratio = Math.min(
         window.devicePixelRatio || 1,
         s.maxRatio,
@@ -399,13 +432,18 @@ export const LightRays: React.FC<LightRaysProps> = ({
 
     const frame = (now: number) => {
       raf = 0;
+      if (lost) return;
+      if (!resizePending && lastDraw > 0 && now - lastDraw < MIN_FRAME_MS) {
+        if (visible && pageVisible) raf = requestAnimationFrame(frame);
+        return;
+      }
+      lastDraw = now;
       if (resizePending) {
         resizePending = false;
         applyResize();
       }
-      if (lost) return;
       const s = settingsRef.current;
-      const dt = clamp((now - last) / 1000 || 0, 0, 0.05);
+      const dt = clamp((now - last) / 1000 || 0, 0, 0.08);
       last = Math.max(last, now);
       time += dt * s.speed * (reduced ? 0.35 : 1);
       if (opening < 1) opening = Math.min(1, opening + dt / 1.8);
@@ -548,11 +586,13 @@ export const LightRays: React.FC<LightRaysProps> = ({
     const onPointerUp = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse') onLeave();
     };
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('pointerdown', onPointerDown, { passive: true });
-    window.addEventListener('pointerup', onPointerUp, { passive: true });
-    window.addEventListener('pointercancel', onPointerUp, { passive: true });
-    document.documentElement.addEventListener('pointerleave', onLeave);
+    if (interactivePointer) {
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
+      window.addEventListener('pointerdown', onPointerDown, { passive: true });
+      window.addEventListener('pointerup', onPointerUp, { passive: true });
+      window.addEventListener('pointercancel', onPointerUp, { passive: true });
+      document.documentElement.addEventListener('pointerleave', onLeave);
+    }
 
     const onLost = (event: Event) => {
       event.preventDefault();
@@ -590,11 +630,13 @@ export const LightRays: React.FC<LightRaysProps> = ({
       wakeRef.current = null;
       resizeObserver.disconnect();
       intersection.disconnect();
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerUp);
-      document.documentElement.removeEventListener('pointerleave', onLeave);
+      if (interactivePointer) {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerdown', onPointerDown);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
+        document.documentElement.removeEventListener('pointerleave', onLeave);
+      }
       document.removeEventListener('visibilitychange', onVisibility);
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
@@ -603,7 +645,26 @@ export const LightRays: React.FC<LightRaysProps> = ({
         gl.deleteProgram(shader.program);
       }
     };
-  }, [generation]);
+  }, [generation, lightweight, interactivePointer]);
+
+  if (lightweight) {
+    const r = Math.round(parsedColor[0] * 255);
+    const g = Math.round(parsedColor[1] * 255);
+    const b = Math.round(parsedColor[2] * 255);
+    const originPos = CSS_ORIGINS[raysOrigin] || CSS_ORIGINS['top-center'];
+    const baseAlpha = clamp(opacity * intensity * 0.24, 0.05, 0.35);
+    const midAlpha = clamp(baseAlpha * 0.42, 0.02, 0.16);
+    return (
+      <div
+        aria-hidden="true"
+        className={`light-rays${className ? ` ${className}` : ''}`}
+        style={{
+          ...style,
+          backgroundImage: `radial-gradient(ellipse 80% 58% at ${originPos}, rgba(${r}, ${g}, ${b}, ${baseAlpha.toFixed(3)}) 0%, rgba(${r}, ${g}, ${b}, ${midAlpha.toFixed(3)}) 38%, transparent 74%)`,
+        }}
+      />
+    );
+  }
 
   return (
     <div ref={containerRef} className={`light-rays${className ? ` ${className}` : ''}`} style={style}>
