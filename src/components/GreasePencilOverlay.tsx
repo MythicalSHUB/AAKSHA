@@ -112,8 +112,6 @@ export const GreasePencilOverlay: React.FC<GreasePencilOverlayProps> = ({
   const scxN = clamp(sxN + swN / 2, 0.08, 0.92);
   const scyN = clamp(syN + shN / 2, 0.08, 0.92);
 
-  const sx = sxN * vbW;
-  const sy = syN * vbH;
   const sw = swN * vbW;
   const sh = shN * vbH;
   const scx = scxN * vbW;

@@ -36,7 +36,7 @@ async function downscaleForInference(dataUrl: string, maxDim = 640, quality = 0.
 }
 
 async function postJson<T>(url: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     throw new Error('You appear to be offline. Reconnect to analyze photos with AAKSHA.');
   }
 
@@ -48,36 +48,42 @@ async function postJson<T>(url: string, body: Record<string, unknown>, signal?: 
   });
 
   const rawText = await res.text();
-  let data: any = null;
+  let data: unknown = null;
   try {
-    data = rawText ? JSON.parse(rawText) : null;
+    data = rawText ? (JSON.parse(rawText) as unknown) : null;
   } catch {
     data = null;
   }
 
+  const record = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+
   if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status}). Please tap Retry.`);
+    const serverError = typeof record?.error === 'string' ? record.error : undefined;
+    throw new Error(serverError || `Request failed (${res.status}). Please tap Retry.`);
   }
-  if (!data || typeof data !== 'object') {
+  if (!record) {
     throw new Error('The coaching server returned an empty response. Wait a moment and tap Retry.');
   }
-  return data as T;
+  return record as unknown as T;
 }
 
-function isValidAnalysis(val: any): val is PhotoAnalysisResult {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function isValidAnalysis(val: unknown): val is PhotoAnalysisResult {
+  if (!isRecord(val)) return false;
   return Boolean(
-    val &&
-      typeof val === 'object' &&
-      val.scene &&
+    isRecord(val.scene) &&
       typeof val.scene.summary === 'string' &&
       typeof val.topFix === 'string' &&
-      val.lighting &&
+      isRecord(val.lighting) &&
       typeof val.lighting.score === 'number' &&
-      val.composition &&
+      isRecord(val.composition) &&
       typeof val.composition.score === 'number' &&
-      val.composition.subjectBox &&
-      val.camera &&
-      val.pose &&
+      isRecord(val.composition.subjectBox) &&
+      isRecord(val.camera) &&
+      isRecord(val.pose) &&
       typeof val.pose.applicable === 'boolean'
   );
 }

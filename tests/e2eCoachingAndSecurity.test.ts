@@ -92,9 +92,9 @@ describe('End-to-End Gemini Coaching Flows, Cache Integrity & Anti-Spoof Rate Li
     assert.equal(first.status, 200);
     assert.equal(second.status, 200);
     assert.equal(cachedRepeat.status, 200);
-    assert.equal((first.body.scene as any).summary, 'Photo 1');
-    assert.equal((second.body.scene as any).summary, 'Photo 2');
-    assert.equal((cachedRepeat.body.scene as any).summary, 'Photo 1');
+    assert.equal((first.body.scene as { summary: string }).summary, 'Photo 1');
+    assert.equal((second.body.scene as { summary: string }).summary, 'Photo 2');
+    assert.equal((cachedRepeat.body.scene as { summary: string }).summary, 'Photo 1');
     assert.equal(callCount, 2);
   });
 
@@ -130,12 +130,12 @@ describe('End-to-End Gemini Coaching Flows, Cache Integrity & Anti-Spoof Rate Li
     releaseFirst();
     const firstResult = await inFlightPromise;
     assert.equal(firstResult.status, 200);
-    assert.equal((firstResult.body.scene as any).summary, 'Run 1');
+    assert.equal((firstResult.body.scene as { summary: string }).summary, 'Run 1');
 
     // Subsequent identical request must NOT receive Run 1 from cache
     const secondResult = await handleCoachApiRequest('POST', '/api/coach/analyze', { image: img });
     assert.equal(secondResult.status, 200);
-    assert.equal((secondResult.body.scene as any).summary, 'Run 2');
+    assert.equal((secondResult.body.scene as { summary: string }).summary, 'Run 2');
     assert.equal(callCount, 2);
   });
 
@@ -143,7 +143,7 @@ describe('End-to-End Gemini Coaching Flows, Cache Integrity & Anti-Spoof Rate Li
     const img = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
     setAiClientFactoryForTests(() => ({
       models: {
-        generateContent: async ({ contents }: any) => {
+        generateContent: async ({ contents }: { contents?: unknown }) => {
           const textBlob = typeof contents === 'string' ? contents : JSON.stringify(contents);
           if (textBlob.includes('live viewfinder')) {
             return {
@@ -210,7 +210,7 @@ describe('End-to-End Gemini Coaching Flows, Cache Integrity & Anti-Spoof Rate Li
       issues: ['Backlit portrait'],
     });
     assert.equal(practice.status, 200);
-    assert.equal((practice.body.challenges as any[]).length, 1);
+    assert.equal((practice.body.challenges as unknown[]).length, 1);
   });
 
   it('automatically fails over to the backup Gemini model on 429 and aborts immediately on 403 auth errors', async () => {
@@ -219,11 +219,10 @@ describe('End-to-End Gemini Coaching Flows, Cache Integrity & Anti-Spoof Rate Li
 
     setAiClientFactoryForTests(() => ({
       models: {
-        generateContent: async ({ model }: any) => {
+        generateContent: async ({ model }: { model: string }) => {
           triedModels.push(model);
           if (triedModels.length === 1) {
-            const err: any = new Error('429 RESOURCE_EXHAUSTED');
-            err.status = 429;
+            const err = Object.assign(new Error('429 RESOURCE_EXHAUSTED'), { status: 429 });
             throw err;
           }
           return { text: makeValidAnalysisJson('Failover succeeded', 'Hold steady') };

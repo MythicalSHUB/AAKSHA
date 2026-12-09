@@ -57,11 +57,12 @@ export function useCamera(enabled: boolean) {
               height: { ideal: 1080 },
             },
           });
-        } catch (constraintErr: any) {
+        } catch (constraintErr: unknown) {
+          const constraintName = constraintErr instanceof Error ? constraintErr.name : '';
           // Fallback to generic camera if exact facingMode fails on desktop webcams
           if (
-            constraintErr?.name === 'OverconstrainedError' ||
-            constraintErr?.name === 'ConstraintNotSatisfiedError'
+            constraintName === 'OverconstrainedError' ||
+            constraintName === 'ConstraintNotSatisfiedError'
           ) {
             stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
           } else {
@@ -84,8 +85,8 @@ export function useCamera(enabled: boolean) {
         }
 
         setStatus('ready');
-      } catch (err: any) {
-        const name = err?.name || '';
+      } catch (err: unknown) {
+        const name = err instanceof Error ? err.name : '';
         if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
           setStatus('denied');
           setErrorMessage(

@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Camera,
   Check,
-  Columns2,
   MoveHorizontal,
   RefreshCw,
 } from 'lucide-react';
@@ -69,8 +68,9 @@ export const CompareScreen: React.FC<CompareScreenProps> = ({
     try {
       const comparison = await comparePhotos(beforePhoto.dataUrl, afterPhoto.dataUrl, preferences);
       setResult(comparison);
-    } catch (err: any) {
-      setError(err?.message || 'Could not compare these two frames.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '';
+      setError(msg || 'Could not compare these two frames.');
     } finally {
       setLoading(false);
     }

@@ -60,7 +60,7 @@ export const SplitText: React.FC<SplitTextProps> = ({
 
   return (
     <Tag
-      ref={containerRef as any}
+      ref={containerRef as React.Ref<never>}
       className={className}
       aria-label={text}
       style={{ textWrap: 'balance' } as React.CSSProperties}

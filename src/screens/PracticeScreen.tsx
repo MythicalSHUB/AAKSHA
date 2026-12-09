@@ -86,8 +86,9 @@ export const PracticeScreen: React.FC<PracticeScreenProps> = ({
     try {
       const next = await generatePracticeChallenges(sessionIssues, preferences);
       onSetChallenges(next);
-    } catch (err: any) {
-      setError(err?.message || 'Could not create practice challenges right now.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '';
+      setError(msg || 'Could not create practice challenges right now.');
     } finally {
       setLoading(false);
     }

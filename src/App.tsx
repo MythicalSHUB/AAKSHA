@@ -87,9 +87,10 @@ export default function App() {
         setPhotos((prev) =>
           prev.map((item) => (item.id === photo.id ? { ...item, analysis: result } : item))
         );
-      } catch (err: any) {
-        if (err?.name === 'AbortError') return;
-        setAnalysisError(err?.message || 'Could not analyze this photograph. Please retry.');
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        const msg = err instanceof Error ? err.message : '';
+        setAnalysisError(msg || 'Could not analyze this photograph. Please retry.');
       } finally {
         if (!controller.signal.aborted) {
           setAnalyzingId((curr) => (curr === photo.id ? null : curr));
@@ -130,8 +131,9 @@ export default function App() {
       try {
         const dataUrl = await imageUrlToDataUrl(sample.url, 1280);
         handleCapturePhoto(dataUrl, sample.title, sample.mode);
-      } catch (err: any) {
-        setAnalysisError(err?.message || 'Could not load the sample image.');
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : '';
+        setAnalysisError(msg || 'Could not load the sample image.');
         setCurrentScreen('analysis');
       }
     },
